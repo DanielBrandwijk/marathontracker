@@ -1,7 +1,7 @@
 // A4-overzicht (HTML, af te drukken of als PDF te bewaren) en het schema als agendabestand (.ics).
 import * as store from './store.js';
 import * as plan from './plan.js';
-import { predict } from './predict.js';
+import { prognose } from './prognose.js';
 import { measurements, METRICS } from './body.js';
 import { milestones, split, thenNow } from './bereikt.js';
 import { hrOk, easyStats, EASY_HR } from './check.js';
@@ -21,7 +21,8 @@ export function reportHtml(owner, settings) {
   const rs = runs();
   const acts = store.all('act');
   const weeks = plan.weeks();
-  const pred = predict(acts, settings, today);
+  const pg = prognose(acts, today);
+  const pred = pg.recent || pg.best;
   const goal = settings.goalSec || 4 * 3600;
   const longest = rs.reduce((m, a) => (!m || a.distanceKm > m.distanceKm ? a : m), null);
   const halves = rs.filter((a) => a.distanceKm >= 21 && a.distanceKm <= 22.2 && a.durationSec);
@@ -104,10 +105,11 @@ ul.ms { columns: 2; padding-left: 18px; margin: 6px 0; } ul.ms li { break-inside
   <div class="kpis">
     ${kpi(longest ? n1(longest.distanceKm) + ' km' : '–', 'Langste loop' + (longest ? ' · ' + shortD(longest.date) : ''))}
     ${kpi(bestHalf ? fmtDur(bestHalf.durationSec) : '–', 'Snelste halve marathon' + (bestHalf ? ' · ' + shortD(bestHalf.date) : ''))}
-    ${kpi(pred.time ? fmtDur(pred.time) : '–', 'Prognose nu')}
+    ${kpi(pred ? fmtDur(pred.t) : '–', 'Prognose (Riegel)' + (pred ? ' · ' + (pg.recent ? 'laatste 6 wk' : 'beste ooit') : ''))}
     ${kpi(fmtDur(goal), 'Doeltijd')}
     ${kpi(daysTo > 0 ? Math.ceil(daysTo / 7) : '–', 'Weken tot de start')}
   </div>
+  ${pred ? `<p class="note">Prognose volgens de formule van Riegel (tijd × (42,195 / afstand)<sup>1,06</sup>) op basis van ${n1(pred.a.distanceKm)} km in ${fmtDur(pred.a.durationSec)} op ${shortD(pred.a.date)}${pg.best && pg.best !== pred ? `; beste ooit ${fmtDur(pg.best.t)}` : ''}.</p>` : ''}
   <h3>Lange duurloop per week</h3>
   <div class="road">${weeks.map((w) => `<div title="${shortD(w.start)}" style="height:${Math.max(4, (w.lang / 42.2) * 100)}%;background:${FASE[w.fase] || '#999'};opacity:${w.start <= today ? 1 : 0.45}"></div>`).join('')}</div>
   <div class="road-l"><span>${shortD(weeks[0] ? weeks[0].start : today)}</span><span>${shortD(plan.MARATHON.date)}</span><span>${shortD(plan.ROTTERDAM.date)}</span></div>

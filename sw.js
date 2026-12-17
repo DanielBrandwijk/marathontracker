@@ -1,9 +1,10 @@
 // Zorgt dat de app ook zonder internet opent.
-const CACHE = 'marathontracker-v1';
+const CACHE = 'marathontracker-v2';
+const SHARED = 'gedeeld';
 const ASSETS = [
   './', './index.html', './styles.css', './config.js', './manifest.webmanifest',
   './js/app.js', './js/store.js', './js/sync.js', './js/util.js', './js/garmin.js',
-  './js/plan.js', './js/predict.js', './js/charts.js',
+  './js/plan.js', './js/predict.js', './js/charts.js', './js/body.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'
 ];
 
@@ -14,7 +15,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== SHARED).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -22,8 +23,23 @@ self.addEventListener('activate', (e) => {
 // Eerst het netwerk (zodat updates direct doorkomen), na 4 seconden of zonder verbinding de opgeslagen versie.
 self.addEventListener('fetch', (e) => {
   const req = e.request;
-  if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  // Een meting gedeeld vanuit Fitdays: bewaar de afbeelding even en open het tabblad Lichaam.
+  if (req.method === 'POST' && url.origin === self.location.origin && url.pathname.endsWith('/delen')) {
+    e.respondWith((async () => {
+      try {
+        const fd = await req.formData();
+        const file = fd.getAll('meting').find((f) => f && f.size);
+        if (file) {
+          const c = await caches.open(SHARED);
+          await c.put(new URL('gedeelde-meting', self.registration.scope).href, new Response(file, { headers: { 'content-type': file.type || 'image/png' } }));
+        }
+      } catch (err) { /* niets bewaard */ }
+      return Response.redirect(new URL('./#/lichaam/gedeeld', self.registration.scope).href, 303);
+    })());
+    return;
+  }
+  if (req.method !== 'GET') return;
   if (url.origin !== self.location.origin) return;
 
   e.respondWith((async () => {

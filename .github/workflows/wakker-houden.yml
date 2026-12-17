@@ -1,3 +1,5 @@
+name: Supabase wakker houden
+
 # Een gratis Supabase-project wordt gepauzeerd na 7 dagen zonder gebruik.
 # Deze taak klopt elke 3 dagen even aan, zodat dat niet gebeurt.
 on:

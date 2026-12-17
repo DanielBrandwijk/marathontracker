@@ -105,7 +105,7 @@ main { max-width: 760px; margin: 0 auto; padding: 16px; outline: none; }
 
 .tabbar {
   position: fixed; bottom: 0; left: 0; right: 0; z-index: 20;
-  display: grid; grid-template-columns: repeat(5, 1fr);
+  display: grid; grid-template-columns: repeat(6, 1fr);
   background: var(--surface); border-top: 1px solid var(--line);
   padding-bottom: env(safe-area-inset-bottom);
 }
@@ -170,7 +170,7 @@ textarea { min-height: 90px; resize: vertical; }
 }
 .seg input:checked + span { background: var(--brand-btn); border-color: var(--brand-btn); color: #fff; }
 .seg input:focus-visible + span, .feel input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
-.feel { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.feel { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
 .feel span {
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   min-height: 64px; border-radius: 12px; border: 1px solid var(--line-strong); cursor: pointer;
@@ -346,3 +346,17 @@ td.num, th.num { text-align: right; }
   opacity: 0; pointer-events: none; transition: .2s; z-index: 70; max-width: calc(100% - 32px); text-align: center;
 }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+/* Lichaam */
+.tabbar a { font-size: 11px; }
+.btn-small { min-height: 40px; padding: 6px 12px; font-size: 15px; }
+.file-btn { display: flex; align-items: center; justify-content: center; text-align: center; margin-bottom: 10px; cursor: pointer; }
+.tile .delta { font-size: 13px; font-weight: 600; margin-top: 4px; color: var(--ink-3); }
+.tile .delta.up-good { color: var(--good); }
+.tile .delta.up-bad { color: var(--bad); }
+.goal { display: block; width: 100%; text-align: left; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin: 0 0 10px; font: inherit; color: inherit; cursor: pointer; }
+.small { font-size: 13px; margin-top: 6px; }
+.linkbtn { background: none; border: 0; padding: 4px 0; font: inherit; font-weight: 700; color: var(--brand-text); text-decoration: underline; cursor: pointer; white-space: nowrap; }
+.body-tbl td:first-child, .body-tbl th:first-child { position: sticky; left: 0; background: var(--surface); white-space: nowrap; }
+.field.missing input { border-color: var(--warn); background: var(--warn-bg); }
+.fill.busy { animation: pulse 1.2s ease-in-out infinite; }

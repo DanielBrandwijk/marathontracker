@@ -1,0 +1,19 @@
+// Marathonprognose met de formule van Riegel: t_marathon = t × (42,195 / d)^1,06,
+// over alle lopen van 10 km of langer (loopband telt mee).
+import { todayISO, addDays } from './util.js';
+
+const MARA = 42.195;
+export const riegel = (sec, km) => sec * Math.pow(MARA / km, 1.06);
+
+export function prognose(acts, today = todayISO()) {
+  const list = acts
+    .filter((a) => a.category === 'run' && a.distanceKm >= 10 && a.durationSec && a.date >= '2026-08-01' && a.date <= today)
+    .map((a) => ({ a, t: riegel(a.durationSec, a.distanceKm) }))
+    .sort((x, y) => x.a.date.localeCompare(y.a.date));
+  if (!list.length) return { list, best: null, recent: null };
+  const best = list.reduce((m, x) => (x.t < m.t ? x : m));
+  const from = addDays(today, -42);
+  const rec = list.filter((x) => x.a.date >= from);
+  const recent = rec.length ? rec.reduce((m, x) => (x.t < m.t ? x : m)) : null;
+  return { list, best, recent };
+}

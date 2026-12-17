@@ -61,6 +61,17 @@ export function warningHtml() {
   return w ? `<section class="card warncard w-${w.level}"><h2>${esc(w.title)}</h2><p>${esc(w.text)}</p></section>` : '';
 }
 
+export function feelInlineHtml() {
+  const today = todayISO();
+  const c = store.get('check-' + today);
+  if (c) {
+    const ks = (c.complaints || []).map((k) => COMPLAINTS[k]).join(', ');
+    return `<p class="feelnote">Je voelt je <b>${esc(FEEL[c.feel] || '–').toLowerCase()}</b>${ks ? ` · ${esc(ks)}` : ' · geen klachten'} · <button class="linkbtn" type="button" data-act="check-edit">aanpassen</button></p>`;
+  }
+  return `<div class="feelask"><span class="muted">Hoe voel je je?</span><div class="feelrow">${[1, 2, 3, 4, 5].map((n) => `<button class="feelbtn" data-act="check-feel" data-v="${n}" aria-label="${FEEL[n]}"><b>${n}</b><small>${FEEL[n]}</small></button>`).join('')}</div>
+    <button class="linkbtn" type="button" data-act="check-edit">Klachten doorgeven</button></div>`;
+}
+
 export function homeCardHtml() {
   const today = todayISO();
   const c = store.get('check-' + today);

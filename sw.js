@@ -1,5 +1,5 @@
 // Zorgt dat de app ook zonder internet opent.
-const CACHE = 'marathontracker-v6';
+const CACHE = 'marathontracker-v7';
 const SHARED = 'gedeeld';
 const ASSETS = [
   './', './index.html', './styles.css', './config.js', './manifest.webmanifest',

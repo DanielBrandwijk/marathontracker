@@ -7,8 +7,8 @@
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#f3f5f2",
-  "theme_color": "#0f3d3e",
+  "background_color": "#f4ede3",
+  "theme_color": "#7d2a19",
   "share_target": {
     "action": "./delen",
     "method": "POST",

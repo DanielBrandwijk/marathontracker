@@ -636,6 +636,31 @@ function predDetail(pg) {
   return html;
 }
 
+// ---------- Weergave ----------
+const THEMA_KEY = 'marathontracker.thema';
+const thema = () => { try { return localStorage.getItem(THEMA_KEY) || 'auto'; } catch (e) { return 'auto'; } };
+const darkMq = window.matchMedia('(prefers-color-scheme: dark)');
+function applyThema() {
+  const t = thema();
+  if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+  const dark = t === 'donker' || (t === 'auto' && darkMq.matches);
+  const m = document.querySelector('meta[name="theme-color"]');
+  if (m) m.content = dark ? '#161a1f' : '#7d2a19';
+}
+darkMq.addEventListener('change', applyThema);
+applyThema();
+function themaCardHtml() {
+  const t = thema();
+  const opt = (v, l, sub) => `<label><input type="radio" name="thema" value="${v}" ${t === v ? 'checked' : ''}><span>${l}<small>${sub}</small></span></label>`;
+  return `<section class="card"><h2>Weergave</h2>
+    <div class="seg seg-thema" role="radiogroup" aria-label="Kleurenschema">${opt('auto', 'Automatisch', 'zoals je telefoon')}${opt('licht', 'Licht', 'Atletiekbaan')}${opt('donker', 'Donker', 'Nachtloop')}</div></section>`;
+}
+view.addEventListener('change', (e) => {
+  if (e.target.name !== 'thema') return;
+  try { localStorage.setItem(THEMA_KEY, e.target.value); } catch (er) { /* */ }
+  applyThema();
+});
+
 // ---------- Meer ----------
 let pendingEmail = '';
 try { pendingEmail = localStorage.getItem('marathontracker.loginEmail') || ''; } catch (e) { /* */ }
@@ -670,7 +695,7 @@ function syncSection() {
 function renderMore() {
   const s = S();
   const g = goalSec();
-  view.innerHTML = `<h1>Meer</h1>
+  view.innerHTML = `<h1>Meer</h1>${themaCardHtml()}
     ${installEvt ? `<section class="card"><h2>App installeren</h2><p>Zet de Marathontracker als app op je beginscherm.</p><button class="btn btn-accent btn-big" data-act="install">Installeren</button></section>` : ''}
     <section class="card" id="syncCard">${syncSection()}</section>
     ${koppeling.cardHtml()}

@@ -165,17 +165,17 @@ export function homeCardHtml() {
   const km = rs.reduce((s, a) => s + a.distanceKm, 0);
   const { done, next } = split(milestones());
   const lastDone = done[0], nx = next.filter((m) => m.unit !== 'race')[0];
-  return `<a class="card motiv-card" href="#/bereikt">
+  return `<a class="card motiv-card" href="#/voortgang">
     <div class="motiv-big">${fmtKm(km, 0)} km</div>
     <div class="motiv-sub">gelopen sinds ${esc(fmtDate(rs[0].date, { weekday: false }))} · ${done.length} mijlpalen behaald</div>
     ${lastDone ? `<div class="motiv-line">✓ Laatst behaald: <b>${esc(lastDone.title)}</b></div>` : ''}
     ${nx ? `<div class="motiv-line">→ Volgende: <b>${esc(nx.title)}</b> (${esc(leftText(nx))})</div>` : ''}
-    <div class="motiv-more">Bekijk wat je al bereikt hebt →</div>
+    <div class="motiv-more">Bekijk je voortgang →</div>
   </a>`;
 }
 
 // ---------- pagina ----------
-export function render(view) {
+export function parts() {
   const rs = runs();
   const km = rs.reduce((s, a) => s + a.distanceKm, 0);
   const hours = rs.reduce((s, a) => s + (a.durationSec || 0), 0) / 3600;
@@ -188,14 +188,14 @@ export function render(view) {
     return `<tr><td>${label}</td><td class="num">${fmt(a)}</td><td class="num"><b>${fmt(b)}</b></td><td class="num ${good ? 'up-good' : ''}">${good ? '▲' : ''}</td></tr>`;
   };
 
-  view.innerHTML = `<h1>Wat je al bereikt hebt</h1>
-    <section class="card motiv-hero">
+  return {
+    hero: `<section class="card motiv-hero">
       <div class="motiv-big">${fmtKm(km, 0)} km</div>
       <div class="motiv-sub">in ${rs.length} lopen sinds ${rs[0] ? esc(fmtDate(rs[0].date, { weekday: false, year: true })) : '–'} · ${fmtKm(hours, 0)} uur onderweg</div>
       <p class="motiv-quote">${esc(dayLine())}</p>
-    </section>
-    ${nd.length ? `<section class="card"><h2>Voor nu</h2><ul class="nudges">${nd.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>` : ''}
-    ${tn && tn.now ? `<section class="card"><h2>Toen en nu</h2>
+    </section>`,
+    nudges: nd.length ? `<section class="card"><h2>Voor nu</h2><ul class="nudges">${nd.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>` : '',
+    thenNow: tn && tn.now ? `<section class="card"><h2>Toen en nu</h2>
       <p class="muted">Je eerste 4 weken (vanaf ${esc(fmtDate(tn.start, { weekday: false }))}) naast de laatste 4 hele weken.</p>
       <div class="tbl-wrap"><table class="thennow"><thead><tr><th></th><th class="num">Toen</th><th class="num">Nu</th><th></th></tr></thead><tbody>
         ${row('Kilometers per week', tn.then.kmWeek, tn.now.kmWeek, (v) => fmtKm(v, 0) + ' km', 'up')}
@@ -207,12 +207,13 @@ export function render(view) {
         ${tn.w0 && tn.w1 && tn.w0 !== tn.w1 ? row('Gewicht', tn.w0.weight, tn.w1.weight, (v) => fmtKm(v, 1) + ' kg', 'down') : ''}
       </tbody></table></div>
       <p class="muted small">Meters per hartslag: hoeveel meter je per hartslag aflegt. Hoger betekent dat je hart minder hard hoeft te werken voor hetzelfde tempo.</p>
-    </section>` : ''}
-    <section class="card"><h2>Hier werk je naartoe</h2>
+    </section>` : '',
+    next: `<section class="card"><h2>Hier werk je naartoe</h2>
       ${next.map((m) => `<div class="meter"><div class="meter-top"><span>${esc(m.title)}</span><span class="meter-val">${esc(leftText(m))}</span></div>
         <div class="track"><div class="fill fill-now" style="width:${Math.round(progressOf(m) * 100)}%"></div></div></div>`).join('') || '<p class="empty">Alles behaald!</p>'}
-    </section>
-    <section class="card"><h2>Behaald (${done.length})</h2>
+    </section>`,
+    done: `<section class="card"><h2>Behaald (${done.length})</h2>
       ${done.length ? `<ul class="badges">${done.map((m) => `<li><span class="badge-ico" aria-hidden="true">${m.icon}</span><span><b>${esc(m.title)}</b><small>${esc(fmtDate(m.date, { year: true }))}</small></span></li>`).join('')}</ul>` : '<p class="empty">Je eerste mijlpaal komt eraan.</p>'}
-    </section>`;
+    </section>`
+  };
 }

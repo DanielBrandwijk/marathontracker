@@ -4,6 +4,7 @@ import * as plan from './plan.js';
 import { predict } from './predict.js';
 import * as charts from './charts.js';
 import * as body from './body.js';
+import * as bereikt from './bereikt.js';
 import { parseGarmin, buildImport, TYPES } from './garmin.js';
 import {
   todayISO, addDays, fromISO, daysBetween, fmtDate, fmtDateLong, fmtNL, fmtDur, fmtPace, fmtKm,
@@ -93,7 +94,7 @@ $('#sheetWrap').addEventListener('click', (e) => {
 
 // ---------- router ----------
 let current = '';
-const routes = { '': renderHome, trainingen: renderActs, schema: renderSchema, voortgang: renderProgress, lichaam: renderBody, meer: renderMore };
+const routes = { '': renderHome, trainingen: renderActs, schema: renderSchema, voortgang: renderProgress, lichaam: renderBody, bereikt: () => bereikt.render(view), meer: renderMore };
 function renderBody(sub) { body.render(view, sub); }
 function route() {
   const [name, sub] = location.hash.replace(/^#\/?/, '').split('/');
@@ -174,6 +175,7 @@ function renderHome() {
   const today = todayISO(), all = acts(), weeks = plan.weeks();
   const cur = weeks.find((w) => today >= w.start && today <= plan.weekEnd(w));
   let html = `<div class="count-grid">${countCard(plan.MARATHON, today, all, 'main')}${countCard(plan.ROTTERDAM, today, all, 'second')}</div>`;
+  html += bereikt.homeCardHtml();
   if (cur) html += weekCardHtml(cur, all, today);
   else if (weeks.length && today < weeks[0].start) html += `<section class="card"><h2>Schema begint ${esc(fmtDateLong(weeks[0].start))}</h2></section>`;
   else html += `<section class="card"><h2>Schema afgerond</h2><p>Alle weken zijn voorbij. Bekijk je resultaten bij Voortgang.</p></section>`;
@@ -487,6 +489,7 @@ function renderProgress(sub) {
   const pred = predict(all, s, today);
 
   view.innerHTML = `<h1>Voortgang</h1>
+    <a class="btn btn-secondary" href="#/bereikt" style="margin-bottom:14px">Bekijk wat je al bereikt hebt →</a>
     <div class="tiles">
       <div class="tile"><div class="v">${fmtKm(totalKm, 0)} km</div><div class="l">Gelopen sinds start schema (${sinceStart.length} ${sinceStart.length === 1 ? 'loop' : 'lopen'})</div></div>
       <div class="tile"><div class="v">${longest ? fmtKm(longest.distanceKm, 1) + ' km' : '–'}</div><div class="l">Langste loop${longest ? ' · ' + fmtDate(longest.date, { year: true }) : ''}</div></div>

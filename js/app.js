@@ -5,6 +5,9 @@ import { predict } from './predict.js';
 import * as charts from './charts.js';
 import * as body from './body.js';
 import * as bereikt from './bereikt.js';
+import * as check from './check.js';
+import * as rapport from './rapport.js';
+import * as strava from './strava.js';
 import { parseGarmin, buildImport, TYPES } from './garmin.js';
 import {
   todayISO, addDays, fromISO, daysBetween, fmtDate, fmtDateLong, fmtNL, fmtDur, fmtPace, fmtKm,
@@ -147,6 +150,7 @@ function weekCardHtml(w, all, today) {
     ${meter('Kilometers', st.km, t, 'km', ratioCode(t ? st.km / t : 1, fin))}
     ${meter('Lange loop', st.longest, w.lang, 'km', ratioCode(w.lang ? st.longest / w.lang : 1, fin))}
     ${meter('Sportschool', st.gymDays, w.gym, 'keer', ratioCode(w.gym ? st.gymDays / w.gym : 1, fin))}
+    ${check.easyLineHtml(list)}
     ${daysHtml(days)}
   </section>`;
 }
@@ -175,7 +179,7 @@ function renderHome() {
   const today = todayISO(), all = acts(), weeks = plan.weeks();
   const cur = weeks.find((w) => today >= w.start && today <= plan.weekEnd(w));
   let html = `<div class="count-grid">${countCard(plan.MARATHON, today, all, 'main')}${countCard(plan.ROTTERDAM, today, all, 'second')}</div>`;
-  html += bereikt.homeCardHtml();
+  html += check.warningHtml() + check.homeCardHtml() + bereikt.homeCardHtml();
   if (cur) html += weekCardHtml(cur, all, today);
   else if (weeks.length && today < weeks[0].start) html += `<section class="card"><h2>Schema begint ${esc(fmtDateLong(weeks[0].start))}</h2></section>`;
   else html += `<section class="card"><h2>Schema afgerond</h2><p>Alle weken zijn voorbij. Bekijk je resultaten bij Voortgang.</p></section>`;
@@ -195,11 +199,11 @@ function actList(list) {
     const num = a.distanceKm
       ? `<strong>${fmtKm(a.distanceKm, 2)} km</strong><small>${fmtDur(a.durationSec)}${pace ? ' · ' + pace : ''}</small>`
       : `<strong>${a.durationSec ? Math.round(a.durationSec / 60) + ' min' : '–'}</strong><small>${a.avgHr ? 'hartslag ' + Math.round(a.avgHr) : ''}</small>`;
-    const sub = [fmtDate(a.date) + (a.time ? ' ' + a.time : ''), a.category === 'run' && a.avgHr ? '♥ ' + Math.round(a.avgHr) : '', a.feel ? FEEL[a.feel] : '']
+    const sub = [fmtDate(a.date) + (a.time ? ' ' + a.time : ''), a.category === 'run' && a.avgHr && check.hrOk(a) == null ? '♥ ' + Math.round(a.avgHr) : '', a.feel ? FEEL[a.feel] : '']
       .filter(Boolean).join(' · ');
     return `<li><button class="act" data-act="edit-act" data-id="${esc(a.id)}">
       <span class="act-ico cat-${a.category}" aria-hidden="true">${ICON[a.category] || ICON.other}</span>
-      <span class="act-main"><span class="act-title">${esc(a.type)}${a.indoor ? ' (loopband)' : ''}</span><span class="act-sub">${esc(sub)}</span></span>
+      <span class="act-main"><span class="act-title">${esc(a.type)}${a.indoor ? ' (loopband)' : ''}</span><span class="act-sub">${esc(sub)}${sub && check.hrOk(a) != null ? ' · ' : ''}${check.hrChip(a)}</span></span>
       <span class="act-num">${num}</span></button></li>`;
   }).join('')}</ul>`;
 }
@@ -390,6 +394,7 @@ function renderSchema() {
           meter('Sportschool', st.gymDays, w.gym, 'keer', ratioCode(w.gym ? st.gymDays / w.gym : 1, fin))
         : `<p class="muted">Gepland: ${fmtKm(t)} km · lange loop ${fmtKm(w.lang)} km · sportschool ${w.gym}×</p>`}
       <div class="week-detail" ${isOpen ? '' : 'hidden'}>
+        ${check.easyLineHtml(list)}
         ${daysHtml(plan.dayPlan(w, S(), list))}
         <h3>Trainingen deze week</h3>${actList(list)}
         ${st.gymMin ? `<p class="muted">Sportschool totaal: ${st.gymMin} minuten</p>` : ''}
@@ -615,16 +620,26 @@ function renderMore() {
   view.innerHTML = `<h1>Meer</h1>
     ${installEvt ? `<section class="card"><h2>App installeren</h2><p>Zet de Marathontracker als app op je beginscherm.</p><button class="btn btn-accent btn-big" data-act="install">Installeren</button></section>` : ''}
     <section class="card" id="syncCard">${syncSection()}</section>
+    ${strava.cardHtml()}
     <section class="card"><h2>Trainingen importeren</h2><p>Uit een CSV-export van Garmin Connect. Dubbele trainingen worden herkend en overgeslagen.</p>
       <button class="btn btn-primary btn-big" data-act="import">${ICON.upload}Garmin-bestand kiezen</button></section>
     <section class="card"><h2>Back-up en export</h2>
       <p>Bewaar af en toe een back-up, bijvoorbeeld in OneDrive of in je mail.</p>
       <div class="stack">
+        <button class="btn btn-primary btn-big" data-act="export-report">Overzicht op A4 (HTML)</button>
         <button class="btn btn-secondary btn-big" data-act="export-json">Back-up downloaden</button>
         <label class="btn btn-secondary btn-big filebtn">Back-up terugzetten<input type="file" id="restoreFile" accept=".json,application/json"></label>
         <button class="btn btn-secondary" data-act="export-acts">Trainingen voor Excel (CSV)</button>
         <button class="btn btn-secondary" data-act="export-plan">Schema voor Excel (CSV)</button>
       </div></section>
+    <section class="card"><h2>Schema in je agenda</h2>
+      <p>Download je trainingen vanaf vandaag als agendabestand. Elke training wordt een afspraak voor de hele dag, met wat je moet doen.</p>
+      <button class="btn btn-secondary btn-big" data-act="export-ics">Agendabestand downloaden</button>
+      <details class="table"><summary>Zo zet je het in Google Agenda</summary><ol class="steps">
+        <li>Download het bestand op je computer.</li>
+        <li>Ga naar <b>calendar.google.com</b> → tandwiel → <b>Instellingen</b> → <b>Importeren en exporteren</b>.</li>
+        <li>Kies het bestand <b>marathonschema.ics</b> en klik op <b>Importeren</b>.</li>
+      </ol><p class="muted">Schema aangepast? Importeer het opnieuw: bestaande afspraken worden dan bijgewerkt.</p></details></section>
     <section class="card"><h2>Instellingen</h2>
       <form id="setForm" novalidate>
         <label class="field"><span>Eigenaar (staat op exports)</span><input type="text" name="owner" value="${esc(owner())}"></label>
@@ -639,6 +654,7 @@ function renderMore() {
     <section class="card"><h2>Schema terugzetten</h2><p>Zet alle weken terug naar het oorspronkelijke voorstel. Je trainingen blijven bewaard.</p>
       <button class="btn btn-danger" data-act="reset-plan">Schema terugzetten</button></section>`;
 
+  strava.fillCard(renderMore, toast);
   const lf = $('#loginForm');
   if (lf) lf.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -744,6 +760,8 @@ document.addEventListener('click', async (e) => {
     case 'body-edit': body.openMeasureForm(store.get(id)); break;
     case 'goal-new': body.openGoalForm(); break;
     case 'goal-edit': body.openGoalForm(id); break;
+    case 'check-feel': check.quickFeel(Number(t.dataset.v)); break;
+    case 'check-edit': check.openForm(); break;
     case 'toggle-week': {
       const det = t.parentElement.querySelector('.week-detail');
       const open = det.hidden;
@@ -755,6 +773,8 @@ document.addEventListener('click', async (e) => {
     case 'sync-now': await sync.sync(); renderMore(); break;
     case 'logout': if (confirm('Uitloggen op dit apparaat? Je gegevens blijven hier bewaard.')) { sync.logout(); renderMore(); } break;
     case 'export-json': exportJSON(); break;
+    case 'export-report': rapport.downloadReport(owner(), S(), fileBase()); break;
+    case 'export-ics': rapport.downloadICS(owner()); break;
     case 'export-acts': exportActs(); break;
     case 'export-plan': exportPlan(); break;
     case 'reset-plan':
@@ -809,6 +829,7 @@ function renderSyncBtn(st) {
 
 // ---------- start ----------
 body.init({ openSheet, closeSheet, toast, rerender: () => route() });
+check.init({ openSheet, closeSheet, toast, rerender: () => route() });
 ensureSeeds();
 const red = sync.handleRedirect();
 if (red && red.error) setTimeout(() => toast('Inloggen mislukt: ' + red.error), 300);
@@ -824,6 +845,7 @@ store.subscribe((source) => {
 
 route();
 sync.sync();
+strava.onStart(toast);
 window.addEventListener('online', () => sync.sync());
 window.addEventListener('offline', () => sync.sync());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { sync.sync(); safeRerender(); } });

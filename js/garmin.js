@@ -36,7 +36,7 @@ export function categoryOf(garminType) {
 }
 function isIndoor(garminType) { return /loopband|treadmill|binnen|indoor/i.test(garminType); }
 
-function runType(date, dist) {
+export function runType(date, dist) {
   if (dist >= 18) return 'Lange duurloop';
   if (weekday(date) === 3) return 'Interval';
   return 'Rustige duurloop';

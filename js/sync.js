@@ -157,3 +157,9 @@ async function doSync() {
     else setState('error', e.message);
   }
 }
+
+// Serverfunctie in Supabase aanroepen (bijvoorbeeld de Strava-koppeling).
+export async function fn(name, body) {
+  if (!loggedIn()) throw new Error('Log eerst in (bij Meer).');
+  return call('/functions/v1/' + name, { method: 'POST', body, authed: true });
+}

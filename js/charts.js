@@ -85,3 +85,34 @@ export function paceLine({ width, height = 220, items, goal, fmtY, label = '', s
     `<text x="${W - M.r}" y="${gy - 6}" text-anchor="end" class="goal-label">doel ${fmtY(goal)}</text>`;
   return frame(W, H, grid + goalLine + hits(items, slot, ih) + `<path d="${d}" class="m-line"/>` + pts + xLabels(items, slot, H, iw), axis, label);
 }
+
+// Gewone lijngrafiek (hoger = meer), bijvoorbeeld gewicht of vetpercentage. Optioneel een doellijn.
+export function line({ width, height = 200, items, goal = null, fmtY = (v) => v, label = '', slot: minSlot = 0 }) {
+  const vals = items.map((d) => d.value).filter((v) => v != null);
+  if (!vals.length) return '<p class="empty">Nog geen metingen.</p>';
+  const all = goal != null ? [...vals, goal] : vals;
+  let mn = Math.min(...all), mx = Math.max(...all);
+  if (mx - mn < 1e-9) { mn -= 1; mx += 1; }
+  const { step } = nice((mx - mn) * 1.2 || 1, 4);
+  const lo = Math.floor((mn - (mx - mn) * 0.1) / step) * step;
+  const hi = Math.ceil((mx + (mx - mn) * 0.1) / step) * step;
+  const W = widthFor(width, items.length, minSlot), H = height, iw = W - M.l - M.r, ih = H - M.t - M.b;
+  const y = (v) => M.t + ih - ((v - lo) / (hi - lo)) * ih;
+  let grid = '', axis = '';
+  for (let v = lo; v <= hi + 1e-9; v += step) {
+    grid += `<line x1="${M.l}" x2="${W - M.r}" y1="${y(v)}" y2="${y(v)}" class="grid"/>`;
+    axis += `<text x="${M.l - 6}" y="${y(v) + 4}" text-anchor="end">${fmtY(Math.round(v * 100) / 100)}</text>`;
+  }
+  const slot = iw / items.length;
+  const cx = (i) => M.l + i * slot + slot / 2;
+  let d = '', prev = false, pts = '';
+  items.forEach((it, i) => {
+    if (it.value == null) { prev = false; return; }
+    d += (prev ? 'L' : 'M') + cx(i).toFixed(1) + ',' + y(it.value).toFixed(1);
+    prev = true;
+    pts += `<circle cx="${cx(i).toFixed(1)}" cy="${y(it.value).toFixed(1)}" r="4.5" class="m-pt"/>`;
+  });
+  const goalLine = goal == null ? '' : `<line x1="${M.l}" x2="${W - M.r}" y1="${y(goal)}" y2="${y(goal)}" class="m-goal"/>` +
+    `<text x="${W - M.r}" y="${y(goal) - 6}" text-anchor="end" class="goal-label">doel ${fmtY(goal)}</text>`;
+  return frame(W, H, grid + goalLine + hits(items, slot, ih) + `<path d="${d}" class="m-line"/>` + pts + xLabels(items, slot, H, iw), axis, label);
+}

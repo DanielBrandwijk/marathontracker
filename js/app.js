@@ -3,6 +3,7 @@ import * as sync from './sync.js';
 import * as plan from './plan.js';
 import { predict } from './predict.js';
 import * as charts from './charts.js';
+import * as body from './body.js';
 import { parseGarmin, buildImport, TYPES } from './garmin.js';
 import {
   todayISO, addDays, fromISO, daysBetween, fmtDate, fmtDateLong, fmtNL, fmtDur, fmtPace, fmtKm,
@@ -37,6 +38,8 @@ function ensureSeeds() {
     distanceKm: 21.14, durationSec: 8626, avgHr: null, feel: null, note: 'Eerste halve marathon – startpunt', source: 'handmatig'
   });
   plan.defaultWeeks().forEach((w) => store.seed(w));
+  plan.migrate();
+  body.ensureSeeds();
 }
 
 function toast(msg) {
@@ -90,7 +93,8 @@ $('#sheetWrap').addEventListener('click', (e) => {
 
 // ---------- router ----------
 let current = '';
-const routes = { '': renderHome, trainingen: renderActs, schema: renderSchema, voortgang: renderProgress, meer: renderMore };
+const routes = { '': renderHome, trainingen: renderActs, schema: renderSchema, voortgang: renderProgress, lichaam: renderBody, meer: renderMore };
+function renderBody(sub) { body.render(view, sub); }
 function route() {
   const [name, sub] = location.hash.replace(/^#\/?/, '').split('/');
   const changed = name !== current;
@@ -137,7 +141,7 @@ function weekCardHtml(w, all, today) {
   const fin = today > plan.weekEnd(w);
   const days = plan.dayPlan(w, S(), list);
   return `<section class="card">
-    <div class="card-head"><div><h2>Deze week</h2><div class="muted">Week ${idx} van ${weeks.length} · ${weekRange(w.start)}</div></div>${badge(ev)}</div>
+    <div class="card-head"><div><h2>Deze week</h2><div class="muted">Week ${idx} van ${weeks.length}${w.fase ? ' · ' + esc(w.fase) : ''} · ${weekRange(w.start)}</div></div>${badge(ev)}</div>
     <p class="focus">${esc(w.focus || '')}</p>
     ${meter('Kilometers', st.km, t, 'km', ratioCode(t ? st.km / t : 1, fin))}
     ${meter('Lange loop', st.longest, w.lang, 'km', ratioCode(w.lang ? st.longest / w.lang : 1, fin))}
@@ -375,7 +379,7 @@ function renderSchema() {
     const show = ev.code !== 'future' && ev.code !== 'pause';
     html += `<article class="card week st-${ev.code}" id="${w.id}">
       <button class="week-head" data-act="toggle-week" data-id="${w.id}" aria-expanded="${isOpen}">
-        <span><strong>Week ${i + 1}</strong> <span class="muted">${weekRange(w.start)}</span>${race ? `<span class="week-race">${esc(race.name)} · ${race.short}</span>` : ''}</span>${badge(ev)}
+        <span><strong>Week ${i + 1}</strong> <span class="muted">${w.fase ? esc(w.fase) + ' · ' : ''}${weekRange(w.start)}</span>${race ? `<span class="week-race">${esc(race.name)} · ${race.short}</span>` : ''}</span>${badge(ev)}
       </button>
       <p class="focus">${esc(w.focus || '')}</p>
       ${show
@@ -413,11 +417,15 @@ function openWeekForm(id) {
       <fieldset class="field"><legend>Status</legend><div class="seg" style="--n:4">${Object.entries(plan.STATUS).map(([k, l]) =>
         `<label><input type="radio" name="status" value="${k}" ${(w.status || 'normaal') === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></fieldset>
       <div class="grid2">
-        ${num('ma', w.ma, 'Maandag (km)')}${num('wo', w.wo, 'Woensdag interval (km)')}
-        ${num('dov', w.dov, 'Do/vr (km)')}${num('lang', w.lang, plan.raceIn(w) ? 'Wedstrijd (km)' : 'Lange loop (km)')}
+        ${num('wo', w.wo, 'Woensdag (km)')}${num('dov', w.dov, 'Vrijdag (km)')}
+        ${num('lang', w.lang, plan.raceIn(w) ? 'Wedstrijd (km)' : 'Lange duurloop (km)')}
       </div>
       <label class="field"><span>Sportschool (aantal keer)</span><input name="gym" inputmode="numeric" autocomplete="off" value="${w.gym ?? 0}"></label>
-      <label class="field"><span>Focus van de week</span><input type="text" name="focus" value="${esc(w.focus || '')}"></label>
+      <label class="field"><span>Woensdag: training</span><input type="text" name="woT" value="${esc(w.woT || '')}"></label>
+      <label class="field"><span>Vrijdag: training</span><input type="text" name="vrT" value="${esc(w.vrT || '')}"></label>
+      <label class="field"><span>Lange duurloop: training</span><input type="text" name="langT" value="${esc(w.langT || '')}"></label>
+      <p class="hint">Maandag is altijd sportschool, nooit hardlopen. Dinsdag is rust.</p>
+      <label class="field"><span>Notitie van de week</span><input type="text" name="focus" value="${esc(w.focus || '')}"></label>
       <p class="muted" id="wkTotal"></p>
       <div class="inline-btns">
         ${prev ? '<button class="btn btn-secondary" type="button" id="wkPrev">Neem vorige week over</button>' : ''}
@@ -428,8 +436,8 @@ function openWeekForm(id) {
       <div class="sheet-actions"><button class="btn btn-primary btn-big" type="submit">Opslaan</button><button class="btn btn-ghost" type="button" data-close>Annuleren</button></div>
     </form>`, (sh) => {
     const f = $('#weekForm', sh), E = f.elements;
-    const total = () => { $('#wkTotal', sh).textContent = 'Totaal gepland: ' + fmtKm(['ma', 'wo', 'dov', 'lang'].reduce((s, k) => s + (parseNum(E[k].value) || 0), 0)) + ' km'; };
-    const fill = (src) => { ['ma', 'wo', 'dov', 'lang'].forEach((k) => { E[k].value = String(src[k]).replace('.', ','); }); E.gym.value = src.gym; E.focus.value = src.focus || ''; total(); };
+    const total = () => { $('#wkTotal', sh).textContent = 'Totaal gepland: ' + fmtKm(['wo', 'dov', 'lang'].reduce((s, k) => s + (parseNum(E[k].value) || 0), 0)) + ' km'; };
+    const fill = (src) => { ['wo', 'dov', 'lang'].forEach((k) => { E[k].value = String(src[k] ?? 0).replace('.', ','); }); ['woT', 'vrT', 'langT'].forEach((k) => { E[k].value = src[k] || ''; }); E.gym.value = src.gym; E.focus.value = src.focus || ''; total(); };
     total();
     f.addEventListener('input', total);
     const bp = $('#wkPrev', sh); if (bp) bp.addEventListener('click', () => fill(prev));
@@ -437,7 +445,7 @@ function openWeekForm(id) {
     f.addEventListener('submit', (e) => {
       e.preventDefault();
       const v = (k) => Math.max(0, parseNum(E[k].value) || 0);
-      store.put({ ...w, status: E.status.value, ma: v('ma'), wo: v('wo'), dov: v('dov'), lang: v('lang'), gym: Math.round(v('gym')), focus: E.focus.value.trim() });
+      store.put({ ...w, status: E.status.value, ma: 0, woT: E.woT.value.trim(), vrT: E.vrT.value.trim(), langT: E.langT.value.trim(), wo: v('wo'), dov: v('dov'), lang: v('lang'), gym: Math.round(v('gym')), focus: E.focus.value.trim() });
       closeSheet(); toast('Week opgeslagen'); route();
     });
   });
@@ -531,7 +539,7 @@ function renderProgress(sub) {
     });
   };
   draw();
-  window.onresize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (current === 'voortgang') draw(); }, 150); };
+  window.onresize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (current === 'voortgang') draw(); else if (current === 'lichaam' && body.render.onResize) body.render.onResize(); }, 150); };
   if (sub === 'voorspelling') setTimeout(() => $('#voorspelling').scrollIntoView({ block: 'start' }), 0);
 }
 
@@ -704,15 +712,15 @@ function exportPlan() {
   const today = todayISO(), all = acts();
   const rows = [
     ['Marathonvoorbereiding – schema'], ['Eigenaar', owner()], ['Exportdatum', fmtNL(todayISO())], [],
-    ['Week', 'Van', 'Tot', 'Status', 'Focus', 'Ma (km)', 'Wo interval (km)', 'Do/vr (km)', 'Lange loop (km)', 'Gepland totaal (km)',
+    ['Week', 'Van', 'Tot', 'Status', 'Fase', 'Notitie', 'Woensdag', 'Wo (km)', 'Vrijdag', 'Vr (km)', 'Lange duurloop', 'Lang (km)', 'Gepland totaal (km)',
       'Gedaan (km)', 'Langste loop gedaan (km)', 'Sportschool gepland', 'Sportschool gedaan', 'Beoordeling']
   ];
   plan.weeks().forEach((w, i) => {
     const st = plan.stats(plan.actsInWeek(all, w.start));
     const ev = plan.evaluate(w, st, today);
     const past = w.start <= today;
-    rows.push([i + 1, fmtNL(w.start), fmtNL(plan.weekEnd(w)), plan.STATUS[w.status] || 'Normaal', w.focus || '',
-      nl(w.ma), nl(w.wo), nl(w.dov), nl(w.lang), nl(plan.target(w)),
+    rows.push([i + 1, fmtNL(w.start), fmtNL(plan.weekEnd(w)), plan.STATUS[w.status] || 'Normaal', w.fase || '', w.focus || '',
+      w.woT || '', nl(w.wo), w.vrT || '', nl(w.dov), w.langT || '', nl(w.lang), nl(plan.target(w)),
       past ? nl(st.km) : '', past ? nl(st.longest) : '', w.gym, past ? st.gymDays : '', ev.label]);
   });
   downloadFile(fileBase() + ' schema.csv', toCSV(rows), 'text/csv;charset=utf-8');
@@ -729,6 +737,10 @@ document.addEventListener('click', async (e) => {
     case 'import': openImport(); break;
     case 'filter': actFilter = t.dataset.v; renderActs(); break;
     case 'edit-week': openWeekForm(id); break;
+    case 'body-new': body.openMeasureForm(); break;
+    case 'body-edit': body.openMeasureForm(store.get(id)); break;
+    case 'goal-new': body.openGoalForm(); break;
+    case 'goal-edit': body.openGoalForm(id); break;
     case 'toggle-week': {
       const det = t.parentElement.querySelector('.week-detail');
       const open = det.hidden;
@@ -793,6 +805,7 @@ function renderSyncBtn(st) {
 }
 
 // ---------- start ----------
+body.init({ openSheet, closeSheet, toast, rerender: () => route() });
 ensureSeeds();
 const red = sync.handleRedirect();
 if (red && red.error) setTimeout(() => toast('Inloggen mislukt: ' + red.error), 300);
@@ -803,7 +816,7 @@ let syncTimer = null;
 store.subscribe((source) => {
   renderSyncBtn(sync.status());
   if (source === 'local') { clearTimeout(syncTimer); syncTimer = setTimeout(() => sync.sync(), 1500); }
-  if (source === 'remote') safeRerender();
+  if (source === 'remote') { plan.migrate(); safeRerender(); }
 });
 
 route();

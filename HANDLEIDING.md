@@ -29,7 +29,7 @@ Je zet het één keer klaar in vier stappen. Reken op ongeveer 30 minuten. Daarn
 
 ## Stap 2 – Je gegevensopslag maken (Supabase, gratis)
 
-> **Al grotendeels gedaan.** Het project `marathontracker` (Frankfurt) bestaat al, de tabel staat erin en `config.js` is al ingevuld. Je hoeft alleen nog **punt 4 en 5** hieronder te doen, nadat je in stap 1 je adres hebt gekregen. Open daarvoor het project op **supabase.com/dashboard**.
+> **Al grotendeels gedaan.** Het project `marathontracker` (Frankfurt) bestaat al, de tabel staat erin en `config.js` is al ingevuld. Je hoeft alleen nog **punt 4** hieronder te doen (punt 1–3 en 5–7 sla je over), nadat je in stap 1 je adres hebt gekregen. Open daarvoor het project op **supabase.com/dashboard**.
 
 1. Ga naar **supabase.com** en maak een gratis account aan. Inloggen met je GitHub-account is het makkelijkst.
 2. Klik op **New project**.
@@ -39,9 +39,7 @@ Je zet het één keer klaar in vier stappen. Reken op ongeveer 30 minuten. Daarn
    - Klik op **Create new project** en wacht tot het klaar is.
 3. Klik links op **SQL Editor**. Open het bestand `supabase-setup.sql` uit je map, kopieer alles en plak het in het venster. Klik op **Run**. Je ziet dan "Success".
 4. Klik links op **Authentication → URL Configuration**. Vul bij **Site URL** je adres uit stap 1 in, bijvoorbeeld `https://jouwnaam.github.io/marathontracker/`. Klik op **Save**.
-5. Klik op **Authentication → Emails** (of *Email Templates*) en open het sjabloon **Magic Link**. Zet er deze regel bij en sla op:
-   `Je inlogcode: {{ .Token }}`
-   Je krijgt dan bij het inloggen een code die je in de app intypt.
+5. Het e-mailsjabloon hoef je **niet** aan te passen. Je logt in met de link in de standaardmail.
 6. Klik op **Project Settings → API** (soms heet het *Data API* en *API Keys*). Kopieer twee dingen:
    - de **Project URL**, die begint met `https://` en eindigt op `.supabase.co`;
    - de **anon public**-sleutel (soms *publishable key* genoemd).
@@ -59,14 +57,16 @@ Je zet het één keer klaar in vier stappen. Reken op ongeveer 30 minuten. Daarn
 1. Open je adres uit stap 1 in **Chrome**.
 2. Tik rechtsboven op **⋮** en kies **App installeren** (of **Toevoegen aan startscherm**).
 3. Open de app vanaf je startscherm.
-4. Ga naar **Meer**, vul je e-mailadres in en tik op **Stuur code**.
-5. Typ de code uit de e-mail in en tik op **Inloggen**. Tikken op de link in de mail werkt ook.
+4. Ga naar **Meer**, vul je e-mailadres in en tik op **Stuur inloglink**.
+5. Open de mail **op je telefoon** en tik op **Sign in**. De app opent en je bent ingelogd. Geen mail? Kijk bij ongewenste e-mail.
 
 ## Stap 4 – Op je computer
 
-Open hetzelfde adres in je browser en log op dezelfde manier in via **Meer**. Je ziet nu dezelfde gegevens als op je telefoon.
+Open hetzelfde adres in je browser en log op dezelfde manier in via **Meer**. Open de mail dan **op de computer** en klik op **Sign in**. Je ziet nu dezelfde gegevens als op je telefoon.
 
-**Laatste stap (aanbevolen):** zet in Supabase bij **Authentication → Sign In / Providers** de optie **Allow new users to sign up** uit. Dan kan niemand anders een account maken op jouw opslag. Jij kunt gewoon blijven inloggen.
+**Alleen jij hebt toegang.** Supabase is zo ingesteld dat er geen nieuwe accounts bij kunnen komen en dat alleen jouw account de gegevens kan lezen en wijzigen. Wil je het extra dichtzetten? Zet dan in Supabase bij **Authentication → Sign In / Providers** de optie **Allow new users to sign up** uit.
+
+**Melding "te veel inlogmails"?** De gratis versie van Supabase verstuurt maar een paar inlogmails per uur. Wacht dan een uur en probeer het één keer. Gebruik altijd de nieuwste mail.
 
 ---
 

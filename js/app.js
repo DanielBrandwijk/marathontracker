@@ -7,7 +7,7 @@ import * as body from './body.js';
 import * as bereikt from './bereikt.js';
 import * as check from './check.js';
 import * as rapport from './rapport.js';
-import * as strava from './strava.js';
+import * as koppeling from './koppeling.js';
 import { parseGarmin, buildImport, TYPES } from './garmin.js';
 import {
   todayISO, addDays, fromISO, daysBetween, fmtDate, fmtDateLong, fmtNL, fmtDur, fmtPace, fmtKm,
@@ -620,7 +620,7 @@ function renderMore() {
   view.innerHTML = `<h1>Meer</h1>
     ${installEvt ? `<section class="card"><h2>App installeren</h2><p>Zet de Marathontracker als app op je beginscherm.</p><button class="btn btn-accent btn-big" data-act="install">Installeren</button></section>` : ''}
     <section class="card" id="syncCard">${syncSection()}</section>
-    ${strava.cardHtml()}
+    ${koppeling.cardHtml()}
     <section class="card"><h2>Trainingen importeren</h2><p>Uit een CSV-export van Garmin Connect. Dubbele trainingen worden herkend en overgeslagen.</p>
       <button class="btn btn-primary btn-big" data-act="import">${ICON.upload}Garmin-bestand kiezen</button></section>
     <section class="card"><h2>Back-up en export</h2>
@@ -654,7 +654,7 @@ function renderMore() {
     <section class="card"><h2>Schema terugzetten</h2><p>Zet alle weken terug naar het oorspronkelijke voorstel. Je trainingen blijven bewaard.</p>
       <button class="btn btn-danger" data-act="reset-plan">Schema terugzetten</button></section>`;
 
-  strava.fillCard(renderMore, toast);
+  koppeling.fillCard(renderMore, toast);
   const lf = $('#loginForm');
   if (lf) lf.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -845,7 +845,7 @@ store.subscribe((source) => {
 
 route();
 sync.sync();
-strava.onStart(toast);
+koppeling.onStart(toast);
 window.addEventListener('online', () => sync.sync());
 window.addEventListener('offline', () => sync.sync());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { sync.sync(); safeRerender(); } });

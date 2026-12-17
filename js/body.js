@@ -1,6 +1,7 @@
 // Lichaam: metingen van de weegschaal (Fitdays), grafieken en doelen.
 import * as store from './store.js';
 import * as charts from './charts.js';
+import { historyHtml } from './check.js';
 import { todayISO, addDays, mondayOf, fmtDate, fmtDur, parseNum, parseDur, esc, MAANDEN, fromISO } from './util.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -238,6 +239,7 @@ export function render(view, sub) {
       <div class="card-head"><h2>Doelen</h2><button class="btn btn-secondary btn-small" type="button" data-act="goal-new">Doel toevoegen</button></div>
       ${goals.length ? goals.map(goalHtml).join('') : '<p class="empty">Nog geen doelen. Na de marathon kun je hier nieuwe doelen zetten, bijvoorbeeld een gewicht, minder visceraal vet, een snellere 10 km of vaker naar de sportschool.</p>'}
     </section>
+    ${historyHtml()}
     <section class="card"><h2>Gewicht</h2><div class="chart" id="chW"></div></section>
     <section class="card"><h2>Lichaamsvet en skeletspier</h2>
       <div class="chart-legend"><span><i class="sw sw-done"></i>Lichaamsvet %</span></div><div class="chart" id="chF"></div>

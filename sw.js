@@ -1,10 +1,10 @@
 // Zorgt dat de app ook zonder internet opent.
-const CACHE = 'marathontracker-v3';
+const CACHE = 'marathontracker-v4';
 const SHARED = 'gedeeld';
 const ASSETS = [
   './', './index.html', './styles.css', './config.js', './manifest.webmanifest',
   './js/app.js', './js/store.js', './js/sync.js', './js/util.js', './js/garmin.js',
-  './js/plan.js', './js/predict.js', './js/charts.js', './js/body.js', './js/bereikt.js',
+  './js/plan.js', './js/predict.js', './js/charts.js', './js/body.js', './js/bereikt.js', './js/check.js', './js/rapport.js', './js/strava.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'
 ];
 

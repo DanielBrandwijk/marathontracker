@@ -376,3 +376,26 @@ a.motiv-card { display: block; text-decoration: none; color: #fff; background: l
 .badges li { display: flex; gap: 12px; align-items: center; padding: 10px 12px; border-radius: 12px; background: var(--good-bg); }
 .badges small { display: block; color: var(--ink-3); font-size: 13px; }
 .badge-ico { width: 36px; height: 36px; flex: none; border-radius: 50%; display: grid; place-items: center; background: var(--good); color: #fff; font-weight: 800; }
+
+/* Hartslag en gevoel */
+.hrchip { display: inline-block; padding: 0 6px; border-radius: 8px; font-weight: 700; font-size: 13px; }
+.hrchip.ok { background: var(--good-bg); color: var(--good); }
+.hrchip.hi { background: var(--bad-bg); color: var(--bad); }
+.easyline { margin: 8px 0; padding: 8px 10px; border-radius: 10px; font-size: 15px; }
+.e-good { background: var(--good-bg); color: var(--good); }
+.e-warn { background: var(--warn-bg); color: var(--warn); }
+.e-bad { background: var(--bad-bg); color: var(--bad); }
+.warncard.w-bad { border: 2px solid var(--bad); background: var(--bad-bg); }
+.warncard.w-warn { border: 2px solid var(--warn); background: var(--warn-bg); }
+.warncard h2 { margin-top: 0; }
+.feelrow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 8px 0; }
+.feelbtn { min-height: 60px; border-radius: 12px; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--ink); font: inherit; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.feelbtn b { font-size: 20px; } .feelbtn small { font-size: 12px; color: var(--ink-3); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip input { position: absolute; opacity: 0; }
+.chip span { display: inline-block; padding: 9px 12px; border-radius: 20px; border: 1px solid var(--line-strong); background: var(--surface-2); cursor: pointer; }
+.chip input:checked + span { background: var(--brand-btn); color: #fff; border-color: var(--brand-btn); }
+.chip input:focus-visible + span { outline: 2px solid var(--brand-text); outline-offset: 2px; }
+.pill { display: inline-block; padding: 3px 10px; border-radius: 12px; background: var(--warn-bg); color: var(--warn); font-weight: 600; font-size: 14px; margin: 0 4px 4px 0; }
+.checklist { list-style: none; padding: 0; margin: 8px 0 0; }
+.checklist li { display: grid; grid-template-columns: 90px 1fr; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 15px; }

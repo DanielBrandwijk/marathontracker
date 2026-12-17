@@ -12,7 +12,7 @@ const easy = (a) => !/interval|tempo|wedstrijd/i.test(a.type || '');
 const isHalf = (a) => a.distanceKm >= 21 && a.distanceKm <= 22.2 && a.durationSec;
 
 // ---------- mijlpalen ----------
-function milestones() {
+export function milestones() {
   const rs = runs(), ms = measurements();
   const out = []; // { group, title, date|null, cur, target, unit }
   // Totale kilometers
@@ -80,7 +80,7 @@ function leftText(m) {
   return `nog ${fmtKm(m.target - m.cur, 1)} ${m.unit}`;
 }
 // Per groep: alles wat behaald is + de eerstvolgende.
-function split(list) {
+export function split(list) {
   const done = list.filter((m) => m.date).sort((a, b) => b.date.localeCompare(a.date));
   const seen = new Set(), next = [];
   for (const m of list) if (!m.date && !seen.has(m.group)) { seen.add(m.group); next.push(m); }
@@ -101,10 +101,11 @@ function periodStats(list, weeks) {
   return {
     kmWeek: list.reduce((s, a) => s + a.distanceKm, 0) / weeks,
     longest: Math.max(...list.map((a) => a.distanceKm)),
-    pace, hr, eff, n: list.length
+    pace, hr, eff, n: list.length,
+    calm: hrList.length ? hrList.filter((a) => a.avgHr < 145).length / hrList.length : null
   };
 }
-function thenNow() {
+export function thenNow() {
   const rs = runs();
   if (rs.length < 3) return null;
   const start = mondayOf(rs[0].date);
@@ -201,6 +202,7 @@ export function render(view) {
         ${row('Langste loop', tn.then.longest, tn.now.longest, (v) => fmtKm(v, 1) + ' km', 'up')}
         ${row('Tempo rustige lopen', tn.then.pace, tn.now.pace, (v) => fmtPace(v) + '/km', 'down')}
         ${row('Hartslag rustige lopen', tn.then.hr, tn.now.hr, (v) => Math.round(v) + ' bpm', 'down')}
+        ${row('Rustige lopen echt rustig (<145)', tn.then.calm, tn.now.calm, (v) => Math.round(v * 100) + '%', 'up')}
         ${row('Meters per hartslag', tn.then.eff, tn.now.eff, (v) => fmtKm(v, 2), 'up')}
         ${tn.w0 && tn.w1 && tn.w0 !== tn.w1 ? row('Gewicht', tn.w0.weight, tn.w1.weight, (v) => fmtKm(v, 1) + ' kg', 'down') : ''}
       </tbody></table></div>

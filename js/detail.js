@@ -118,8 +118,24 @@ export function shellHtml(a) {
     <div class="stack"><button class="btn btn-secondary" data-act="edit-form" data-id="${esc(a.id)}">Gegevens aanpassen</button></div>`;
 }
 
+// Loopband: het horloge corrigeert na afloop de totale afstand, maar niet de meetpunten. Schaal ze mee.
+export function calibrate(a, d) {
+  const s = { ...(d.streams || {}) };
+  const dist = s.distance, end = dist && dist.length ? dist[dist.length - 1] : 0;
+  const target = (a.distanceKm || 0) * 1000;
+  let f = 1;
+  if (end > 500 && target > 500 && Math.abs(target / end - 1) > 0.02) f = target / end;
+  if (f !== 1) {
+    s.distance = dist.map((v) => (v == null ? v : v * f));
+    if (s.speed) s.speed = s.speed.map((v) => (v == null ? v : v * f));
+  }
+  const intervals = (d.intervals || []).map((x) => ({ ...x, distance: x.distance != null ? x.distance * f : null }));
+  return { s, intervals, f, raw: end };
+}
+
 export function bodyHtml(a, d) {
-  const s = d.streams || {};
+  const cal = calibrate(a, d);
+  const s = cal.s;
   const sp = splits(s);
   const zt = zoneTimes(s);
   const dc = decoupling(s);
@@ -142,8 +158,10 @@ export function bodyHtml(a, d) {
     html += `<section class="card"><h2>Tijd per hartslagzone</h2><div class="zbar">${zt.map((z) => `<i style="width:${(z.share * 100).toFixed(1)}%;background:${z.c}"></i>`).join('')}</div>
       <ul class="zlist">${zt.map((z) => `<li><span class="sw" style="background:${z.c}"></span>${z.l}<b>${fmtDur(Math.round(z.sec))} · ${Math.round(z.share * 100)}%</b></li>`).join('')}</ul></section>`;
   }
-  const work = (d.intervals || []).filter((x) => x.type === 'WORK' && x.time);
-  if (work.length >= 2) {
+  // Alleen echte herhalingen (met rust ertussen), niet de automatische ronden per kilometer.
+  const ivs = cal.intervals;
+  const work = ivs.filter((x) => x.type === 'WORK' && x.time);
+  if (work.length >= 2 && ivs.some((x) => x.type && x.type !== 'WORK')) {
     html += `<section class="card"><h2>Herhalingen</h2><div class="tbl-wrap"><table><thead><tr><th>#</th><th class="num">Afstand</th><th class="num">Tijd</th><th class="num">Tempo</th><th class="num">Hartslag</th></tr></thead><tbody>
       ${work.map((x, i) => `<tr><td>${i + 1}</td><td class="num">${x.distance ? fmtKm(x.distance / 1000, 2) : '–'}</td><td class="num">${fmtDur(Math.round(x.time))}</td><td class="num">${x.distance ? fmtPace(x.time / (x.distance / 1000)) : '–'}</td><td class="num">${x.hr ? Math.round(x.hr) : '–'}</td></tr>`).join('')}
       </tbody></table></div></section>`;
@@ -154,6 +172,7 @@ export function bodyHtml(a, d) {
       ${sp.map((x) => `<tr${x.pace === best ? ' class="best"' : ''}><td>${x.part ? fmtKm(x.dist / 1000, 2) : x.km}</td><td class="num">${fmtPace(x.pace)}</td><td class="num ${x.hr && x.hr >= EASY_HR && isEasy ? 'hi' : ''}">${x.hr ? Math.round(x.hr) : '–'}</td></tr>`).join('')}
       </tbody></table></div></section>`;
   }
+  if (cal.f !== 1) html = `<p class="muted small">${a.indoor ? 'Loopband: ' : ''}afstand gecorrigeerd van ${fmtKm(cal.raw / 1000, 2)} naar ${fmtKm(a.distanceKm, 2)} km, zoals op je horloge. Tempo's per km zijn daarop aangepast.</p>` + html;
   if (!html) html = '<section class="card"><p class="muted">Intervals.icu heeft voor deze training geen meetgegevens per seconde.</p></section>';
   return html;
 }

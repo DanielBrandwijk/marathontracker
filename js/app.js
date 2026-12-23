@@ -11,6 +11,9 @@ import * as koppeling from './koppeling.js';
 import * as schoenen from './schoenen.js';
 import * as fitness from './fitness.js';
 import * as terugblik from './terugblik.js';
+import * as detail from './detail.js';
+import * as coach from './coach.js';
+import * as workouts from './workouts.js';
 import { prognose } from './prognose.js';
 import { parseGarmin, buildImport, TYPES } from './garmin.js';
 import {
@@ -101,7 +104,7 @@ $('#sheetWrap').addEventListener('click', (e) => {
 
 // ---------- router ----------
 let current = '';
-const routes = { '': renderHome, trainingen: renderActs, schema: renderSchema, voortgang: renderProgress, lichaam: renderBody, bereikt: () => { location.replace('#/voortgang'); }, meer: renderMore };
+const routes = { '': renderHome, trainingen: renderActs, schema: renderSchema, voortgang: renderProgress, lichaam: renderBody, training: (id) => { const v = location.hash; detail.render(view, decodeURIComponent(id || ''), () => location.hash === v); }, bereikt: () => { location.replace('#/voortgang'); }, meer: renderMore };
 function renderBody(sub) { body.render(view, sub); }
 function route() {
   const [name, sub] = location.hash.replace(/^#\/?/, '').split('/');
@@ -109,7 +112,7 @@ function route() {
   current = routes[name] ? name : '';
   (routes[current])(sub);
   document.querySelectorAll('.tabbar a').forEach((a) => {
-    const on = a.dataset.tab === current;
+    const on = a.dataset.tab === (current === 'training' ? 'trainingen' : current);
     a.classList.toggle('active', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -158,6 +161,7 @@ function todayCardHtml(today, all) {
   return `<section class="card today">
     <div class="today-head"><h2>Vandaag</h2><span class="muted">${esc(fmtDate(today))}</span></div>
     ${p ? `<p class="today-plan${p.race ? ' week-race' : ''}">${esc(p.t)}</p>${p.hr ? `<p class="today-hr">${esc(p.hr)}</p>` : ''}` : '<p class="muted">Geen schema voor vandaag.</p>'}
+    ${coach.cardHtml(p)}
     ${doneToday.length ? `<h3>Gedaan</h3>${actList(doneToday)}` : `<button class="btn btn-accent btn-big" data-act="add">${ICON.plus}Gedaan? Vul in hoe het ging</button>`}
     ${check.feelInlineHtml()}
   </section>`;
@@ -699,6 +703,7 @@ function renderMore() {
     ${installEvt ? `<section class="card"><h2>App installeren</h2><p>Zet de Marathontracker als app op je beginscherm.</p><button class="btn btn-accent btn-big" data-act="install">Installeren</button></section>` : ''}
     <section class="card" id="syncCard">${syncSection()}</section>
     ${koppeling.cardHtml()}
+    ${workouts.cardHtml()}
     <section class="card"><div class="card-head"><h2>Na Rotterdam: fitnessritme</h2><button class="btn btn-secondary btn-small" type="button" data-act="fit-edit">Aanpassen</button></div>
       <p class="muted">Vanaf maandag 12 april 2027 staat dit weekritme op Overzicht in plaats van het marathonschema.</p>${fitness.summaryHtml()}</section>
     <section class="card"><h2>Trainingen importeren</h2><p>Uit een CSV-export van Garmin Connect. Dubbele trainingen worden herkend en overgeslagen.</p>
@@ -832,7 +837,10 @@ document.addEventListener('click', async (e) => {
   const act = t.dataset.act, id = t.dataset.id;
   switch (act) {
     case 'add': openActForm(); break;
-    case 'edit-act': openActForm(id); break;
+    case 'edit-act': { const a = store.get(id); if (a && a.extId && a.extId.startsWith('icu-')) location.hash = '#/training/' + encodeURIComponent(id); else openActForm(id); break; }
+    case 'edit-form': openActForm(id); break;
+    case 'wo-push': t.disabled = true; workouts.push().then((r) => { toast(`${r.saved} trainingen in Intervals.icu gezet`); route(); }).catch((e) => { toast(e.message); t.disabled = false; }); break;
+    case 'wo-unpush': if (!confirm('De geplande trainingen uit de kalender van Intervals.icu halen?')) break; t.disabled = true; workouts.unpush().then((r) => { toast(`${r.deleted} trainingen verwijderd`); route(); }).catch((e) => { toast(e.message); t.disabled = false; }); break;
     case 'import': openImport(); break;
     case 'filter': actFilter = t.dataset.v; renderActs(); break;
     case 'edit-week': openWeekForm(id); break;
@@ -932,6 +940,7 @@ store.subscribe((source) => {
 route();
 sync.sync();
 koppeling.onStart(toast);
+coach.refresh().then((ch) => { if (ch && current === "") safeRerender(); }).catch(() => { /* geen wellness */ });
 window.addEventListener('online', () => sync.sync());
 window.addEventListener('offline', () => sync.sync());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { sync.sync(); safeRerender(); } });

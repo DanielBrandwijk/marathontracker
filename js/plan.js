@@ -138,6 +138,12 @@ export function dayPlan(w, s, weekActs = []) {
     rows[0] = { ...di, d: 'Ma', t: di.t + ' (gewisseld met dinsdag)' };
     rows[1] = { ...ma, d: 'Di', done: true };
   }
+  // Sportschool op vrijdag in plaats van donderdag: donderdag en vrijdag omdraaien.
+  if (!noGym && !rows[3].done && done([5], 'gym')) {
+    const dn = rows[3], vr = rows[4];
+    rows[3] = { ...vr, d: 'Do', t: vr.t + ' (gewisseld met vrijdag)' };
+    rows[4] = { ...dn, d: 'Vr', done: true };
+  }
   if (race) {
     rows.push({ d: race.date === MARATHON.date ? 'Za' : 'Zo', race: true, done: weekActs.some((a) => a.date === race.date && a.distanceKm >= 40),
       t: `${race.name} – 42,2 km`, hr: 'Doeltempo 5:41/km (eindtijd 3:59)' });

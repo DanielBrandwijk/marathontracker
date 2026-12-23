@@ -132,6 +132,12 @@ export function dayPlan(w, s, weekActs = []) {
     { d: 'Do', done: done([4], 'gym'), t: noGym ? 'Geen kracht' : light ? 'Sportschool licht – full body' : 'Sportschool full body, accent op benen', hr: '' },
     { d: 'Vr', done: done([4, 5], 'run'), t: w.dov ? `${w.vrT || 'Rustig'} · ${fmtKm(w.dov)} km` : 'Rust', hr: w.dov ? hrFor(w.vrT || 'rustig') : '' }
   ];
+  // Sportschool op dinsdag in plaats van maandag: maandag en dinsdag omdraaien.
+  if (!rows[0].done && done([2], 'gym')) {
+    const ma = rows[0], di = rows[1];
+    rows[0] = { ...di, d: 'Ma', t: di.t + ' (gewisseld met dinsdag)' };
+    rows[1] = { ...ma, d: 'Di', done: true };
+  }
   if (race) {
     rows.push({ d: race.date === MARATHON.date ? 'Za' : 'Zo', race: true, done: weekActs.some((a) => a.date === race.date && a.distanceKm >= 40),
       t: `${race.name} – 42,2 km`, hr: 'Doeltempo 5:41/km (eindtijd 3:59)' });

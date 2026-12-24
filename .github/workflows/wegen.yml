@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['gereedschap/wegen.py', '.github/workflows/wegen.yml']
+    paths: ['gereedschap/wegen.py', 'gereedschap/omgeving.py', '.github/workflows/wegen.yml']
 permissions:
   contents: write
 jobs:
@@ -15,18 +15,19 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -q && sudo apt-get install -yq osmium-tool && pip install osmium
+      - run: sudo apt-get update -q && sudo apt-get install -yq osmium-tool && pip install osmium numpy scipy pillow
       - name: Ophalen en uitsnijden (Alblasserwaard en ruime omgeving)
         run: |
           mkdir werk && cd werk
           for p in zuid-holland utrecht gelderland noord-brabant; do
             curl -sSfL --retry 3 "https://download.geofabrik.de/europe/netherlands/$p-latest.osm.pbf" -o "$p.pbf"
-            osmium extract -b 4.2,51.5,5.6,52.2 -s complete_ways "$p.pbf" -o "deel-$p.osm.pbf"
+            osmium extract -b 4.2,51.5,5.6,52.2 -s smart "$p.pbf" -o "deel-$p.osm.pbf"
             rm "$p.pbf"
           done
           osmium merge deel-*.osm.pbf -o alles.osm.pbf
           osmium tags-filter alles.osm.pbf w/highway n/highway=traffic_signals n/crossing=traffic_signals -o wegen.osm.pbf
-          python ../gereedschap/wegen.py wegen.osm.pbf ../uit
+          osmium tags-filter alles.osm.pbf nwr/natural nwr/landuse nwr/leisure nwr/waterway=river,canal,riverbank w/railway=rail,light_rail w/highway=motorway,trunk,motorway_link,trunk_link,primary,secondary nwr/man_made=windmill nwr/tourism=viewpoint nwr/historic=castle,windmill -o omgeving.osm.pbf
+          python ../gereedschap/wegen.py wegen.osm.pbf ../uit omgeving.osm.pbf
       - name: Op de tak 'wegen' zetten (zonder geschiedenis, zodat de repo klein blijft)
         run: |
           cd uit

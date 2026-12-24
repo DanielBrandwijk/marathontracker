@@ -1,12 +1,13 @@
 """Maakt compacte wegentegels voor het zoeken van hardlooprondjes (gegevens: OpenStreetMap, ODbL).
 
-Gebruik: python wegen.py wegen.osm.pbf uitvoermap
+Gebruik: python wegen.py wegen.osm.pbf uitvoermap omgeving.osm.pbf
 Tegel t_<lat>_<lon>.json.gz van 0,1 bij 0,1 graad:
-  {"e": [[vlaggen, lat, lon, dlat, dlon, ...], ...], "s": [lat, lon, ...]}  in miljoensten van een graad.
-Vlaggen: bit 0 verlicht, bit 1 verhard, bits 2-4 soort weg (zie SOORT). "s" zijn stoplichten.
+  {"e": [[vlaggen, lat, lon, dlat, dlon, ...], ...], "s": [lat, lon, ...], "m": [omgeving per stuk weg]}  in miljoensten van een graad.
+Vlaggen: bit 0 verlicht, bit 1 verhard, bits 2-4 soort weg (zie SOORT). "s" zijn stoplichten, "m" zie omgeving.py.
 """
 import collections, datetime, gzip, json, math, os, sys
 import osmium
+from omgeving import Omgeving
 
 SOORT = {}
 for i, namen in enumerate([
@@ -67,8 +68,9 @@ def versimpel(p, marge=2.0):
     return [p[i] for i in sorted(houd)]
 
 
-def main(bron, uit):
+def main(bron, uit, rondom):
     os.makedirs(uit, exist_ok=True)
+    omgeving = Omgeving(rondom)
     keer, wegen, licht = collections.Counter(), [], {}
     for o in osmium.FileProcessor(bron).with_locations():
         if o.is_node():
@@ -86,7 +88,7 @@ def main(bron, uit):
                 keer[r] += 1
             keer[kn[0][0]] += 1
             keer[kn[-1][0]] += 1
-    tegels = collections.defaultdict(lambda: {'e': [], 's': []})
+    tegels = collections.defaultdict(lambda: {'e': [], 's': [], 'm': []})
     vak = lambda la, lo: (la // 100000, lo // 100000)
     n = 0
     for v, kn in wegen:
@@ -102,6 +104,7 @@ def main(bron, uit):
             for q, w in zip(p, p[1:]):
                 r += [w[0] - q[0], w[1] - q[1]]
             tegels[vak(*p[0])]['e'].append(r)
+            tegels[vak(*p[0])]['m'].append(omgeving.langs(p))
             n += 1
     for r, (la, lo) in licht.items():
         if keer[r]:
@@ -113,9 +116,9 @@ def main(bron, uit):
         with open(os.path.join(uit, f't_{la}_{lo}.json.gz'), 'wb') as f:
             f.write(b)
     with open(os.path.join(uit, 'index.json'), 'w') as f:
-        json.dump({'datum': datetime.date.today().isoformat(), 'tegels': sorted(f'{a}_{b}' for a, b in tegels)}, f)
+        json.dump({'datum': datetime.datetime.now().isoformat(timespec='minutes'), 'tegels': sorted(f'{a}_{b}' for a, b in tegels)}, f)
     print(len(wegen), 'wegen,', n, 'stukken,', len(licht), 'stoplichten,', len(tegels), 'tegels,', totaal // 1000, 'kB')
 
 
 if __name__ == '__main__':
-    main(sys.argv[1], sys.argv[2])
+    main(*sys.argv[1:4])

@@ -174,8 +174,9 @@ export function buildICS(owner) {
       if (r.d === 'Di') continue;
       const date = addDays(w.start, map[r.d] ?? 0);
       if (date < today) continue;
-      const gym = r.d === 'Ma' || r.d === 'Do';
-      const summary = r.race ? r.t : gym ? r.t.split(' – ')[0] : `Lopen: ${r.t}`;
+      if (r.d === 'Vr' && r.t === 'Rust') continue;
+      const gym = r.d === 'Ma' || (r.d === 'Do' && !r.run);
+      const summary = r.race || /^rust\b/i.test(r.t) ? r.t : gym ? r.t.split(' – ')[0] : `Lopen: ${r.t}`;
       const desc = [r.hr, w.focus, r.d === 'Za/zo' ? 'Zaterdag of zondag.' : ''].filter(Boolean).join('\n');
       add(date, r.d.replace('/', ''), summary, desc);
     }

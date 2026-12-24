@@ -5,6 +5,7 @@ import { fmtDate, fmtDur, fmtPace, fmtKm, esc } from './util.js';
 import { EASY_HR } from './check.js';
 import * as vergelijk from './vergelijk.js';
 import * as voeding from './voeding.js';
+import * as routekaart from './routes.js';
 
 const cache = new Map();
 const ZONES = [
@@ -118,6 +119,7 @@ export function shellHtml(a) {
     </div>
     <div id="detailCmp">${a.extId && a.extId.startsWith('icu-') ? '' : vergelijk.cardHtml(a)}</div>
     ${voeding.detailHtml(a)}
+    <div id="detailRoute"></div>
     <div id="detailBody">${a.extId && a.extId.startsWith('icu-') ? '<section class="card"><p class="muted">Grafieken ophalen uit Intervals.icu…</p></section>' : ''}</div>
     <div class="stack"><button class="btn btn-secondary" data-act="edit-form" data-id="${esc(a.id)}">Gegevens aanpassen</button></div>`;
 }
@@ -187,6 +189,7 @@ export async function render(view, id, rerenderOk) {
   view.innerHTML = shellHtml(a);
   if (!(a.extId && a.extId.startsWith('icu-'))) return;
   const icuId = a.extId.slice(4);
+  routekaart.bijTraining(view.querySelector('#detailRoute'), a, rerenderOk);
   try {
     const d = await load(icuId);
     if (!rerenderOk()) return;

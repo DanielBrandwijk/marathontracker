@@ -12,6 +12,7 @@ import * as schoenen from './schoenen.js';
 import * as fitness from './fitness.js';
 import * as terugblik from './terugblik.js';
 import * as detail from './detail.js';
+import * as routekaart from './routes.js';
 import * as coach from './coach.js';
 import * as workouts from './workouts.js';
 import * as voeding from './voeding.js';
@@ -107,7 +108,7 @@ $('#sheetWrap').addEventListener('click', (e) => {
 
 // ---------- router ----------
 let current = '';
-const routes = { '': renderHome, trainingen: renderActs, schema: renderSchema, voortgang: renderProgress, lichaam: renderBody, training: (id) => { const v = location.hash; detail.render(view, decodeURIComponent(id || ''), () => location.hash === v); }, wedstrijd: (sub) => wedstrijd.render(view, sub), bereikt: () => { location.replace('#/voortgang'); }, meer: renderMore };
+const routes = { '': renderHome, trainingen: renderActs, schema: renderSchema, voortgang: renderProgress, lichaam: renderBody, training: (id) => { const v = location.hash; detail.render(view, decodeURIComponent(id || ''), () => location.hash === v); }, routes: () => { const v = location.hash; routekaart.render(view, plan.PLAN_START, () => location.hash === v && !!document.getElementById('rtKaart')); }, wedstrijd: (sub) => wedstrijd.render(view, sub), bereikt: () => { location.replace('#/voortgang'); }, meer: renderMore };
 function renderBody(sub) { body.render(view, sub); }
 function route() {
   const [name, sub] = location.hash.replace(/^#\/?/, '').split('/');
@@ -115,7 +116,7 @@ function route() {
   current = routes[name] ? name : '';
   (routes[current])(sub);
   document.querySelectorAll('.tabbar a').forEach((a) => {
-    const on = a.dataset.tab === ({ training: 'trainingen', wedstrijd: 'schema' }[current] || current);
+    const on = a.dataset.tab === ({ training: 'trainingen', routes: 'trainingen', wedstrijd: 'schema' }[current] || current);
     a.classList.toggle('active', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -270,7 +271,7 @@ function renderActs() {
   }
   const chip = (v, l) => `<button class="chip" data-act="filter" data-v="${v}" aria-pressed="${actFilter === v}">${l}</button>`;
   let html = `<h1>Trainingen</h1><div class="chips" role="group" aria-label="Filter">${chip('all', 'Alles')}${chip('run', 'Hardlopen')}${chip('gym', 'Sportschool')}${chip('other', 'Overig')}</div>`;
-  if (actFilter === 'all' || actFilter === 'run') html += schoenen.cardHtml();
+  if (actFilter === 'all' || actFilter === 'run') html += `<p><a class="btn btn-secondary" href="#/routes">Al mijn routes op de kaart</a></p>` + schoenen.cardHtml();
   if (!groups.size) html += '<section class="card"><p class="empty">Nog geen trainingen. Voeg er een toe of importeer uit Garmin.</p></section>';
   for (const [k, list] of groups) {
     const st = plan.stats(list);

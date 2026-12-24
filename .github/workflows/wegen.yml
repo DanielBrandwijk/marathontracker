@@ -26,7 +26,7 @@ jobs:
           done
           osmium merge deel-*.osm.pbf -o alles.osm.pbf
           osmium tags-filter alles.osm.pbf w/highway n/highway=traffic_signals n/crossing=traffic_signals -o wegen.osm.pbf
-          osmium tags-filter alles.osm.pbf nwr/natural nwr/landuse nwr/leisure nwr/waterway=river,canal,riverbank w/railway=rail,light_rail w/highway=motorway,trunk,motorway_link,trunk_link,primary,secondary nwr/man_made=windmill nwr/tourism=viewpoint nwr/historic=castle,windmill -o omgeving.osm.pbf
+          osmium tags-filter alles.osm.pbf nwr/natural nwr/landuse nwr/leisure nwr/waterway=river,canal,riverbank w/railway=rail,light_rail w/highway=motorway,trunk,motorway_link,trunk_link,primary,secondary 'w/ref=N*' nwr/man_made=windmill nwr/tourism=viewpoint nwr/historic=castle,windmill -o omgeving.osm.pbf
           python ../gereedschap/wegen.py wegen.osm.pbf ../uit omgeving.osm.pbf
       - name: Op de tak 'wegen' zetten (zonder geschiedenis, zodat de repo klein blijft)
         run: |

@@ -159,6 +159,8 @@ async function doSync() {
 }
 
 // Serverfunctie in Supabase aanroepen (bijvoorbeeld de Strava-koppeling).
+/** Lezen uit een tabel (rechten worden door de database bewaakt). */
+export const rest = (path) => call('/rest/v1/' + path, { authed: true });
 export async function fn(name, body) {
   if (!loggedIn()) throw new Error('Log eerst in (bij Meer).');
   return call('/functions/v1/' + name, { method: 'POST', body, authed: true });

@@ -1,0 +1,23 @@
+:root { --nacht: #0B1F3A; --oranje: #FF6B1A; --groen: #14733A; --lijn: #D5DCE6; --zacht: #4A5A70; color-scheme: light; }
+* { box-sizing: border-box; } [hidden] { display: none !important; }
+body { margin: 0; background: #F4F6F9; color: var(--nacht); font: 17px/1.45 Roboto, "Segoe UI", system-ui, -apple-system, sans-serif; }
+header { background: var(--nacht); color: #fff; padding: 14px 16px 12px; } h1 { font-size: 23px; margin: 0; } header p { margin: 2px 0 0; color: #C9D5E6; }
+main { max-width: 860px; margin: 0 auto; padding: 12px; }
+#stand { border-radius: 14px; padding: 12px 16px; background: #fff; border: 2px solid var(--lijn); border-left-width: 10px; } #stand b { font-size: 21px; display: block; } #stand p { margin: 3px 0 0; }
+#stand.live { border-color: var(--groen); background: #EAF7EF; } #stand.live b { color: var(--groen); }
+#stand.schatting { border-color: var(--oranje); background: #FFF1E8; } #stand.schatting b { color: #A33A00; }
+#stand.oud { border-color: #6B7785; background: #ECEFF3; } #stand.oud b { color: #46515E; }
+#kaartvak { position: relative; margin: 12px 0; } #kaart { height: 52vh; min-height: 300px; border-radius: 14px; overflow: hidden; border: 1px solid var(--lijn); }
+#volgknop { position: absolute; left: 50%; transform: translateX(-50%); bottom: 14px; background: var(--nacht); color: #fff; border: 0; border-radius: 24px; font: inherit; font-weight: 600; min-height: 48px; padding: 8px 20px; box-shadow: 0 2px 8px #0005; }
+section { background: #fff; border: 1px solid var(--lijn); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; } h2 { font-size: 19px; margin: 0 0 6px; }
+table { width: 100%; border-collapse: collapse; } td, th { padding: 9px 4px; border-top: 1px solid var(--lijn); text-align: left; } th { border: 0; font-size: 14px; color: var(--zacht); font-weight: 500; } .r { text-align: right; font-variant-numeric: tabular-nums; }
+tr.geweest td { color: var(--zacht); } tr.fin td { font-weight: 700; }
+.plek { border-top: 1px solid var(--lijn); padding: 11px 0; } .plek:first-of-type { border: 0; } .plek b { font-size: 18px; } .plek p { margin: 2px 0; } .zacht { color: var(--zacht); font-size: 15px; } .haast { color: #A3190F; font-weight: 600; }
+a.k { display: inline-block; margin-top: 6px; padding: 11px 16px; border-radius: 11px; background: var(--nacht); color: #fff; text-decoration: none; font-weight: 600; }
+a:focus-visible, button:focus-visible { outline: 3px solid var(--oranje); outline-offset: 2px; }
+footer { text-align: center; color: var(--zacht); font-size: 13px; padding: 4px 16px 24px; }
+.speld { min-width: 28px; height: 28px; border-radius: 14px; background: var(--nacht); color: #fff; border: 2px solid #fff; font: 700 13px/24px Roboto, sans-serif; text-align: center; padding: 0 5px; box-shadow: 0 1px 4px #0006; }
+.speld.start { background: var(--groen); } .speld.finish { background: var(--oranje); color: var(--nacht); }
+.speld.loper { min-width: 40px; height: 40px; border-radius: 20px; font-size: 21px; line-height: 34px; border-width: 3px; z-index: 3; background: var(--groen); }
+.speld.loper.schatting { background: var(--oranje); border-style: dashed; border-color: var(--nacht); } .speld.loper.oud { background: #8A95A3; border-style: dashed; border-color: var(--nacht); }
+.speld.contact { min-width: 16px; width: 16px; height: 16px; background: #6B7785; padding: 0; z-index: 2; }

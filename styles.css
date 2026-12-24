@@ -542,3 +542,9 @@ a.chip[aria-current=page] { background: var(--brand-btn); border-color: var(--br
 .gel { display: inline-block; background: var(--warn-bg); color: var(--warn); font-weight: 700; border-radius: 999px; padding: 1px 10px; white-space: nowrap; }
 .splits td { font-size: 16px; }
 .card-head .btn { width: auto; flex: none; }
+
+/* Routekaart */
+.rtkaart { height: 58vh; min-height: 320px; border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line); background: var(--surface-2); margin: 0 0 10px; color: #1a1a1a; }
+.rtkaart.klein { height: 300px; min-height: 0; margin: 8px 0 0; }
+.rtkaart .speld { min-width: 26px; height: 26px; border-radius: 13px; border: 2px solid #fff; color: #fff; background: #14733A; font: 700 13px/22px system-ui, sans-serif; text-align: center; }
+.rtkaart .speld.finish { background: #FF6B1A; color: #0B1F3A; }

@@ -1,0 +1,39 @@
+name: Wegen voor hardlooprondjes
+# Haalt elke maand OpenStreetMap op en zet compacte wegentegels op de tak 'wegen'.
+on:
+  schedule:
+    - cron: '17 3 2 * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['gereedschap/wegen.py', '.github/workflows/wegen.yml']
+permissions:
+  contents: write
+jobs:
+  maken:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq osmium-tool && pip install osmium
+      - name: Ophalen en uitsnijden (Alblasserwaard en ruime omgeving)
+        run: |
+          mkdir werk && cd werk
+          for p in zuid-holland utrecht gelderland noord-brabant; do
+            curl -sSfL --retry 3 "https://download.geofabrik.de/europe/netherlands/$p-latest.osm.pbf" -o "$p.pbf"
+            osmium extract -b 4.2,51.5,5.6,52.2 -s complete_ways "$p.pbf" -o "deel-$p.osm.pbf"
+            rm "$p.pbf"
+          done
+          osmium merge deel-*.osm.pbf -o alles.osm.pbf
+          osmium tags-filter alles.osm.pbf w/highway n/highway=traffic_signals n/crossing=traffic_signals -o wegen.osm.pbf
+          python ../gereedschap/wegen.py wegen.osm.pbf ../uit
+      - name: Op de tak 'wegen' zetten (zonder geschiedenis, zodat de repo klein blijft)
+        run: |
+          cd uit
+          echo "Gegevens: © OpenStreetMap-bijdragers, ODbL (openstreetmap.org/copyright). Zie gereedschap/wegen.py op main." > LEESMIJ.txt
+          ls | wc -l; du -sh .
+          git init -q -b wegen
+          git config user.name "Daniël Brandwijk"
+          git config user.email "$(git -C .. log -1 --format=%ae)"
+          git add -A && git commit -qm "Wegentegels $(date +%F)"
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" wegen

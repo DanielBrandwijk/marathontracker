@@ -71,6 +71,31 @@ export async function pull() {
   } finally { busy = false; }
 }
 
+/** Zoekt bij elke buitenloop zonder verwijzing (uit de CSV) de activiteit in Intervals.icu: zelfde dag, bijna zelfde afstand. */
+export function paren(lopen, activiteiten, bezet = new Set()) {
+  const kandidaten = [];
+  const vrij = activiteiten.map(toRow).filter((r) => r.category === 'run' && !r.indoor && r.distanceKm && !bezet.has(r.extId));
+  for (const a of lopen) for (const r of vrij) {
+    if (a.date === r.date && a.distanceKm && similar(a, r)) kandidaten.push({ a, r, v: Math.abs(a.distanceKm - r.distanceKm) + (a.time && a.time.slice(0, 5) === r.time ? 0 : 0.2) });
+  }
+  // Beste paar eerst, en elke activiteit hoort bij hooguit één training.
+  const klaar = new Set(), uit = [];
+  kandidaten.sort((x, y) => x.v - y.v).forEach(({ a, r }) => {
+    if (klaar.has(a.id) || klaar.has(r.extId)) return;
+    klaar.add(a.id); klaar.add(r.extId); uit.push([a, r.extId]);
+  });
+  return uit;
+}
+/** Koppelt oude lopen aan Intervals.icu, zodat hun route opgehaald kan worden. Geeft het aantal nieuwe koppelingen. */
+export async function koppelOud() {
+  const live = store.all('act'), los = live.filter((a) => a.category === 'run' && !a.indoor && !a.extId);
+  if (!los.length) return 0;
+  const res = await sync.fn('intervals', { action: 'activities', oldest: los.reduce((m, a) => (a.date < m ? a.date : m), los[0].date) });
+  const nieuw = paren(los, res.activities || [], new Set(store.allRaw('act').map((a) => a.extId).filter(Boolean)));
+  if (nieuw.length) store.putMany(nieuw.map(([a, extId]) => ({ ...a, extId })));
+  return nieuw.length;
+}
+
 // Bij het openen: hooguit één keer per uur automatisch ophalen.
 export async function onStart(toast) {
   if (!sync.loggedIn() || !meta().connected) return;

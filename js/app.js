@@ -14,6 +14,9 @@ import * as terugblik from './terugblik.js';
 import * as detail from './detail.js';
 import * as coach from './coach.js';
 import * as workouts from './workouts.js';
+import * as voeding from './voeding.js';
+import * as aanpassen from './aanpassen.js';
+import * as wedstrijd from './wedstrijd.js';
 import { prognose } from './prognose.js';
 import { parseGarmin, buildImport, TYPES } from './garmin.js';
 import {
@@ -104,7 +107,7 @@ $('#sheetWrap').addEventListener('click', (e) => {
 
 // ---------- router ----------
 let current = '';
-const routes = { '': renderHome, trainingen: renderActs, schema: renderSchema, voortgang: renderProgress, lichaam: renderBody, training: (id) => { const v = location.hash; detail.render(view, decodeURIComponent(id || ''), () => location.hash === v); }, bereikt: () => { location.replace('#/voortgang'); }, meer: renderMore };
+const routes = { '': renderHome, trainingen: renderActs, schema: renderSchema, voortgang: renderProgress, lichaam: renderBody, training: (id) => { const v = location.hash; detail.render(view, decodeURIComponent(id || ''), () => location.hash === v); }, wedstrijd: (sub) => wedstrijd.render(view, sub), bereikt: () => { location.replace('#/voortgang'); }, meer: renderMore };
 function renderBody(sub) { body.render(view, sub); }
 function route() {
   const [name, sub] = location.hash.replace(/^#\/?/, '').split('/');
@@ -112,7 +115,7 @@ function route() {
   current = routes[name] ? name : '';
   (routes[current])(sub);
   document.querySelectorAll('.tabbar a').forEach((a) => {
-    const on = a.dataset.tab === (current === 'training' ? 'trainingen' : current);
+    const on = a.dataset.tab === ({ training: 'trainingen', wedstrijd: 'schema' }[current] || current);
     a.classList.toggle('active', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -131,7 +134,7 @@ function safeRerender() {
 function countStrip(today, all) {
   const item = (race) => {
     const d = daysBetween(today, race.date);
-    if (d > 0) return `<span><b>${d}</b> dagen tot ${esc(race === plan.MARATHON ? 'de marathon' : 'Rotterdam')}</span>`;
+    if (d > 0) return `<a href="#/wedstrijd/${race === plan.MARATHON ? 'marathon' : 'rotterdam'}"><b>${d}</b> dagen tot ${esc(race === plan.MARATHON ? 'de marathon' : 'Rotterdam')}</a>`;
     if (d === 0) return `<span><b>Vandaag:</b> ${esc(race.name)}. Succes!</span>`;
     const res = all.find((a) => a.date === race.date && a.category === 'run' && a.distanceKm >= 40);
     return `<span>${esc(race === plan.MARATHON ? 'Marathon' : 'Rotterdam')}: <b>${res ? fmtDur(res.durationSec) : '✓'}</b></span>`;
@@ -144,16 +147,17 @@ function todayPlan(today, all) {
   if (fitness.active(today)) { const r = fitness.todayRow(today); return r ? { t: r.t, hr: r.hr } : null; }
   const w = plan.weeks().find((x) => today >= x.start && today <= plan.weekEnd(x));
   if (!w) return null;
+  if (w.status === 'ziek') return { t: 'Uitzieken: vandaag geen training', hr: '' };
   const rows = plan.dayPlan(w, S(), plan.actsInWeek(all, w.start));
   const dow = fromISO(today).getDay();
   const race = rows.find((r) => r.race);
   if (race && plan.raceIn(w) && plan.raceIn(w).date === today) return { t: race.t, hr: race.hr, race: true };
   const byDay = { 1: 'Ma', 2: 'Di', 3: 'Wo', 4: 'Do', 5: 'Vr' };
   if (byDay[dow]) return rows.find((r) => r.d === byDay[dow]);
-  const lang = rows.find((r) => r.d === 'Za/zo');
+  const lang = rows.find((r) => r.lang);
   if (!lang) return { t: 'Rust', hr: '' };
   if (lang.done && !all.some((a) => a.date === today && a.category === 'run')) return { t: 'Rust: je lange duurloop is al gedaan', hr: '' };
-  return { ...lang, t: (dow === 6 ? 'Vandaag of morgen: ' : '') + lang.t };
+  return { ...lang, t: (dow === 6 && lang.d === 'Za/zo' ? 'Vandaag of morgen: ' : dow === 6 && lang.d === 'Zo' ? 'Rust, morgen: ' : '') + lang.t };
 }
 function todayCardHtml(today, all) {
   const p = todayPlan(today, all);
@@ -223,7 +227,10 @@ function renderHome() {
   const cur = weeks.find((w) => today >= w.start && today <= plan.weekEnd(w));
   let html = countStrip(today, all);
   html += check.warningHtml();
+  html += aanpassen.cardHtml(today) || aanpassen.undoHtml();
   html += todayCardHtml(today, all);
+  html += voeding.reminderHtml(today);
+  html += wedstrijd.homeCardHtml(today);
   html += terugblik.cardHtml();
   if (fitness.active(today)) html += fitnessWeekHtml(today, all);
   else if (cur) html += weekCardHtml(cur, all, today);
@@ -421,6 +428,8 @@ function renderSchema() {
   let html = `<h1>Schema</h1>
     <p class="lead">${weeks.length} weken tot en met Rotterdam. Tik op een week voor de dagen, je trainingen en om de week aan te passen.</p>
     <div class="legend">${badge({ code: 'good', icon: '✓', label: 'Op koers' })}${badge({ code: 'warn', icon: '!', label: 'Bijna' })}${badge({ code: 'bad', icon: '✕', label: 'Achter' })}${badge({ code: 'pause', icon: '–', label: 'Ziek / gemist' })}</div>`;
+  html += aanpassen.cardHtml(today) || aanpassen.undoHtml();
+  if (today <= plan.ROTTERDAM.date) html += '<a class="card cardlink" href="#/wedstrijd"><h2>Wedstrijdplan</h2><p class="muted">Tussentijden, gels, plan B en een polsbandje om te printen →</p></a>';
   weeks.forEach((w, i) => {
     const list = plan.actsInWeek(all, w.start);
     const st = plan.stats(list);
@@ -478,7 +487,9 @@ function openWeekForm(id) {
       <label class="field"><span>Woensdag: training</span><input type="text" name="woT" value="${esc(w.woT || '')}"></label>
       <label class="field"><span>Vrijdag: training</span><input type="text" name="vrT" value="${esc(w.vrT || '')}"></label>
       <label class="field"><span>Lange duurloop: training</span><input type="text" name="langT" value="${esc(w.langT || '')}"></label>
-      <p class="hint">Maandag is altijd sportschool, nooit hardlopen. Dinsdag is rust.</p>
+      <fieldset class="field"><legend>Rustige loop op</legend><div class="seg" style="--n:2">${[['do', 'Donderdag'], ['vr', 'Vrijdag']].map(([v, l]) => `<label><input type="radio" name="dovDag" value="${v}" ${(w.dovDag || 'vr') === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></fieldset>
+      <fieldset class="field"><legend>Lange duurloop op</legend><div class="seg">${[['za', 'Zaterdag'], ['zo', 'Zondag'], ['', 'Maakt niet uit']].map(([v, l]) => `<label><input type="radio" name="langDag" value="${v}" ${(w.langDag || '') === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></fieldset>
+      <p class="hint">Maandag is altijd sportschool, nooit hardlopen. Dinsdag is rust. Donderdag blijft krachtdag, ook als je dan loopt.</p>
       <label class="field"><span>Notitie van de week</span><input type="text" name="focus" value="${esc(w.focus || '')}"></label>
       <p class="muted" id="wkTotal"></p>
       <div class="inline-btns">
@@ -486,7 +497,7 @@ function openWeekForm(id) {
         ${def ? '<button class="btn btn-secondary" type="button" id="wkDef">Terug naar voorstel</button>' : ''}
       </div>
       <p class="hint">Ziek geweest of een week gemist? Zet die week op <b>Ziek</b> of <b>Gemist</b>; hij telt dan niet mee in de beoordeling.
-        Bouw daarna rustig weer op: neem in de week erna de doelen over van een week vóór de uitval (één week korter of lichter is beter dan inhalen).</p>
+        De app stelt daarna voor hoe je rustig terugkomt. Dat gaat pas in als jij het goed vindt.</p>
       <div class="sheet-actions"><button class="btn btn-primary btn-big" type="submit">Opslaan</button><button class="btn btn-ghost" type="button" data-close>Annuleren</button></div>
     </form>`, (sh) => {
     const f = $('#weekForm', sh), E = f.elements;
@@ -499,7 +510,7 @@ function openWeekForm(id) {
     f.addEventListener('submit', (e) => {
       e.preventDefault();
       const v = (k) => Math.max(0, parseNum(E[k].value) || 0);
-      store.put({ ...w, status: E.status.value, ma: 0, woT: E.woT.value.trim(), vrT: E.vrT.value.trim(), langT: E.langT.value.trim(), wo: v('wo'), dov: v('dov'), lang: v('lang'), gym: Math.round(v('gym')), focus: E.focus.value.trim() });
+      store.put({ ...w, status: E.status.value, dovDag: E.dovDag.value === 'do' ? 'do' : null, langDag: E.langDag.value || null, ma: 0, woT: E.woT.value.trim(), vrT: E.vrT.value.trim(), langT: E.langT.value.trim(), wo: v('wo'), dov: v('dov'), lang: v('lang'), gym: Math.round(v('gym')), focus: E.focus.value.trim() });
       closeSheet(); toast('Week opgeslagen'); route();
     });
   });
@@ -837,10 +848,16 @@ document.addEventListener('click', async (e) => {
   const act = t.dataset.act, id = t.dataset.id;
   switch (act) {
     case 'add': openActForm(); break;
-    case 'edit-act': { const a = store.get(id); if (a && a.extId && a.extId.startsWith('icu-')) location.hash = '#/training/' + encodeURIComponent(id); else openActForm(id); break; }
+    case 'edit-act': { const a = store.get(id); if (a && (a.category === 'run' || (a.extId && a.extId.startsWith('icu-')))) location.hash = '#/training/' + encodeURIComponent(id); else openActForm(id); break; }
     case 'edit-form': openActForm(id); break;
     case 'wo-push': t.disabled = true; workouts.push().then((r) => { toast(`${r.saved} trainingen in Intervals.icu gezet`); route(); }).catch((e) => { toast(e.message); t.disabled = false; }); break;
     case 'wo-unpush': if (!confirm('De geplande trainingen uit de kalender van Intervals.icu halen?')) break; t.disabled = true; workouts.unpush().then((r) => { toast(`${r.deleted} trainingen verwijderd`); route(); }).catch((e) => { toast(e.message); t.disabled = false; }); break;
+    case 'fuel-edit': voeding.openForm(id); break;
+    case 'race-edit': wedstrijd.openForm(id); break;
+    case 'race-print': wedstrijd.download(id, owner()); break;
+    case 'adj-yes': if (aanpassen.decide(true)) { toast('Schema aangepast'); route(); } break;
+    case 'adj-no': if (aanpassen.decide(false)) { toast('Schema blijft zoals het was'); route(); } break;
+    case 'adj-undo': if (aanpassen.undo()) { toast('Teruggedraaid'); route(); } break;
     case 'import': openImport(); break;
     case 'filter': actFilter = t.dataset.v; renderActs(); break;
     case 'edit-week': openWeekForm(id); break;
@@ -924,15 +941,24 @@ body.init({ openSheet, closeSheet, toast, rerender: () => route() });
 check.init({ openSheet, closeSheet, toast, rerender: () => route() });
 schoenen.init({ openSheet, closeSheet, toast, rerender: () => route() });
 fitness.init({ openSheet, closeSheet, toast, rerender: () => route() });
+voeding.init({ openSheet, closeSheet, toast, rerender: () => route() });
+wedstrijd.init({ openSheet, closeSheet, toast, rerender: () => route() });
 ensureSeeds();
 const red = sync.handleRedirect();
 if (red && red.error) setTimeout(() => toast('Inloggen mislukt: ' + red.error), 300);
 else if (red) setTimeout(() => toast('Ingelogd'), 300);
 sync.onStatus((st) => { renderSyncBtn(st); if (current === 'meer' && st.code !== 'busy') safeRerender(); });
 
+// Kalender van Intervals.icu (en je horloge) bijhouden als het schema verandert.
+let woTimer = null;
+function planSync() {
+  clearTimeout(woTimer);
+  woTimer = setTimeout(() => workouts.autoSync().then((n) => { if (n) toast('Schema op je horloge bijgewerkt'); }).catch(() => { /* volgende keer opnieuw */ }), 6000);
+}
 let syncTimer = null;
 store.subscribe((source) => {
   renderSyncBtn(sync.status());
+  if (source !== 'sync') planSync();
   if (source === 'local') { clearTimeout(syncTimer); syncTimer = setTimeout(() => sync.sync(), 1500); }
   if (source === 'remote') { plan.migrate(); safeRerender(); }
 });
@@ -940,6 +966,7 @@ store.subscribe((source) => {
 route();
 sync.sync();
 koppeling.onStart(toast);
+planSync();
 coach.refresh().then((ch) => { if (ch && current === "") safeRerender(); }).catch(() => { /* geen wellness */ });
 window.addEventListener('online', () => sync.sync());
 window.addEventListener('offline', () => sync.sync());

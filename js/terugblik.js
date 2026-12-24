@@ -38,6 +38,7 @@ export function cardHtml(now = new Date()) {
   const ratio = target ? st.km / target : null;
   let verdict;
   if (w && w.status && w.status !== 'normaal') verdict = 'Een week met ' + (plan.STATUS[w.status] || '').toLowerCase() + '. Herstel gaat voor; pak het rustig weer op.';
+  else if (w && w.lang && !plan.raceIn(w) && st.longest >= w.lang + 3 && st.longest > w.lang * 1.2) verdict = `Je lange loop was ${fmtKm(st.longest, 0)} km, er stond ${fmtKm(w.lang, 0)} km. Knap, maar zo'n sprong is precies waar blessures ontstaan. Begin deze week rustig en stop bij de volgende lange loop op de geplande afstand.`;
   else if (ratio == null) verdict = 'Week afgerond.';
   else if (ratio > 1.15) verdict = 'Meer gelopen dan gepland. Fijn dat het lekker gaat, maar extra kilometers verhogen het blessurerisico. Houd je deze week aan het plan.';
   else if (ratio >= 0.9) verdict = 'Precies volgens plan. Zo bouw je het op!';

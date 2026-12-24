@@ -101,8 +101,20 @@ Tik op **Training toevoegen**. Kies het soort (hardlopen, sportschool of overig)
   - **oranje**: bijna (70% of meer);
   - **rood**: achter.
 - Tik op een week voor de dagen en je trainingen. Kies **Week aanpassen** om iets te veranderen.
-- **Ziek of een week gemist?** Zet de status op *Ziek* of *Gemist*. Die week telt dan niet mee. Neem in de week erna de doelen over van een week vóór de uitval. Haal de gemiste kilometers niet in.
+- **Ziek of een week gemist?** Zet de status op *Ziek* of *Gemist*. Die week telt dan niet mee. De app stelt daarna voor hoe je rustig terugkomt. Dat gaat pas in als jij op **Schema aanpassen** tikt, en je kunt het weer terugdraaien.
 - **Sportschool** telt mee als het aantal dagen dat je in de sportschool was. Dat staat los van je hardloopkilometers. Een loopbandtraining telt als hardlopen én als sportschooldag.
+
+- **Andere dag?** Bij *Week aanpassen* kies je of je rustig loopt op donderdag of vrijdag, en lang op zaterdag of zondag.
+- Heb je het schema één keer in Intervals.icu gezet, dan houdt de app die kalender daarna zelf bij.
+
+**Gepland en gelopen**
+Tik op een loop. Bovenaan zie je wat er gepland stond en of je blokken op tempo waren. Bij rustige loops zie je hoeveel procent je onder 145 bpm bleef.
+
+**Gels en drinken**
+Open een loop van 15 km of meer en vul in wat je nam en hoe je maag reageerde. Vanaf 18 januari vraagt de app er zelf naar.
+
+**Wedstrijdplan**
+Tik op het aantal dagen tot de marathon, of op *Wedstrijdplan* bij Schema. Je vindt er tussentijden, gels, een plan voor als het tegenzit en een polsbandje om te printen.
 
 **Voortgang**
 - Grafieken van je kilometers per week, je langste loop per week en je tempo-ontwikkeling.

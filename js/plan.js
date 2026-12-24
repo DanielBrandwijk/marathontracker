@@ -120,6 +120,13 @@ function hrFor(t) {
   return '';
 }
 
+// Op welke dag (0 = maandag) staan de drie lopen van deze week?
+export const runSlots = (w) => [
+  { slot: 'wo', off: 2, text: w.woT, km: w.wo },
+  { slot: 'vr', off: w.dovDag === 'do' ? 3 : 4, text: w.vrT, km: w.dov },
+  { slot: 'lang', off: w.langDag === 'za' ? 5 : 6, text: w.langT, km: w.lang }
+];
+
 export function dayPlan(w, s, weekActs = []) {
   const race = raceIn(w);
   const done = (days, cat) => weekActs.some((a) => a.category === cat && days.includes(new Date(a.date + 'T12:00').getDay()));
@@ -138,17 +145,21 @@ export function dayPlan(w, s, weekActs = []) {
     rows[0] = { ...di, d: 'Ma', t: di.t + ' (gewisseld met dinsdag)' };
     rows[1] = { ...ma, d: 'Di', done: true };
   }
-  // Sportschool op vrijdag in plaats van donderdag: donderdag en vrijdag omdraaien.
-  if (!noGym && !rows[3].done && done([5], 'gym')) {
+  // Rustige loop bewust op donderdag gezet: kracht en lopen op één dag, vrijdag vrij.
+  if (w.dovDag === 'do' && w.dov) {
+    const gym = rows[3], run = rows[4];
+    rows[3] = { d: 'Do', run: true, done: run.done && (noGym || gym.done), t: noGym ? run.t : `${run.t} + ${gym.t.charAt(0).toLowerCase() + gym.t.slice(1)}`, hr: run.hr };
+    rows[4] = { d: 'Vr', done: false, t: 'Rust', hr: '' };
+  } else if (!noGym && !rows[3].done && done([5], 'gym')) {
     const dn = rows[3], vr = rows[4];
     rows[3] = { ...vr, d: 'Do', t: vr.t + ' (gewisseld met vrijdag)' };
     rows[4] = { ...dn, d: 'Vr', done: true };
   }
   if (race) {
     rows.push({ d: race.date === MARATHON.date ? 'Za' : 'Zo', race: true, done: weekActs.some((a) => a.date === race.date && a.distanceKm >= 40),
-      t: `${race.name} – 42,2 km`, hr: 'Doeltempo 5:41/km (eindtijd 3:59)' });
+      t: `${race.name} – 42,2 km`, hr: race === MARATHON ? 'Doeltempo 5:41/km (eindtijd 3:59) · zie je wedstrijdplan' : 'Rustig starten · zie je wedstrijdplan' });
   } else {
-    rows.push({ d: 'Za/zo', done: done([0, 6], 'run'), t: `${w.langT || 'Lange duurloop'} · ${fmtKm(w.lang)} km`, hr: hrFor(w.langT || 'rustig') });
+    rows.push({ d: w.langDag === 'za' ? 'Za' : w.langDag === 'zo' ? 'Zo' : 'Za/zo', lang: true, km: w.lang, done: done([0, 6], 'run'), t: `${w.langT || 'Lange duurloop'} · ${fmtKm(w.lang)} km`, hr: hrFor(w.langT || 'rustig') });
   }
   return rows;
 }

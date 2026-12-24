@@ -3,6 +3,8 @@ import * as store from './store.js';
 import * as sync from './sync.js';
 import { fmtDate, fmtDur, fmtPace, fmtKm, esc } from './util.js';
 import { EASY_HR } from './check.js';
+import * as vergelijk from './vergelijk.js';
+import * as voeding from './voeding.js';
 
 const cache = new Map();
 const ZONES = [
@@ -114,6 +116,8 @@ export function shellHtml(a) {
       ${a.distanceKm ? `<div class="tile"><div class="v">${fmtPace(a.durationSec / a.distanceKm)}</div><div class="l">Tempo per km</div></div>` : ''}
       ${a.avgHr ? `<div class="tile"><div class="v">${Math.round(a.avgHr)}</div><div class="l">Gem. hartslag</div></div>` : ''}
     </div>
+    <div id="detailCmp">${a.extId && a.extId.startsWith('icu-') ? '' : vergelijk.cardHtml(a)}</div>
+    ${voeding.detailHtml(a)}
     <div id="detailBody">${a.extId && a.extId.startsWith('icu-') ? '<section class="card"><p class="muted">Grafieken ophalen uit Intervals.icu…</p></section>' : ''}</div>
     <div class="stack"><button class="btn btn-secondary" data-act="edit-form" data-id="${esc(a.id)}">Gegevens aanpassen</button></div>`;
 }
@@ -187,7 +191,10 @@ export async function render(view, id, rerenderOk) {
     const d = await load(icuId);
     if (!rerenderOk()) return;
     const el = view.querySelector('#detailBody'); if (el) el.innerHTML = bodyHtml(a, d);
+    const cmp = view.querySelector('#detailCmp'); if (cmp) cmp.innerHTML = vergelijk.cardHtml(a, calibrate(a, d).s);
   } catch (e) {
+    if (!rerenderOk()) return;
+    const cmp = view.querySelector('#detailCmp'); if (cmp) cmp.innerHTML = vergelijk.cardHtml(a);
     const el = view.querySelector('#detailBody');
     if (el) el.innerHTML = `<section class="card"><p class="muted">Grafieken ophalen lukte niet: ${esc(e.message)}</p></section>`;
   }

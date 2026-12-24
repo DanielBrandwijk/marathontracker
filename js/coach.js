@@ -3,7 +3,9 @@ import * as store from './store.js';
 import * as sync from './sync.js';
 import * as plan from './plan.js';
 import { warning, isEasyRun, EASY_HR } from './check.js';
-import { todayISO, addDays, mondayOf, fmtKm, esc } from './util.js';
+import { longOver } from './vergelijk.js';
+import { longRunTip } from './voeding.js';
+import { todayISO, addDays, mondayOf, fmtDate, fmtKm, esc } from './util.js';
 
 const KEY = 'marathontracker.wellness';
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null; } catch (e) { return null; } };
@@ -41,8 +43,12 @@ export function advice(todayPlan, today = todayISO()) {
   const rec = recovery(today);
   const chk = store.get('check-' + today);
   const planned = todayPlan ? todayPlan.t || '' : '';
-  const isRun = todayPlan && !/^rust|sportschool|geen kracht/i.test(planned) && /km|loop|rustig|drempel|interval|tempo|marathon/i.test(planned);
+  const isRun = todayPlan && (todayPlan.run || (!/^rust\b|sportschool|geen kracht/i.test(planned) && /km|loop|rustig|drempel|interval|tempo|marathon/i.test(planned)));
   const quality = isRun && QUALITY.test(planned);
+  const acts = store.all('act').filter((a) => a.date <= today).sort((a, b) => b.date.localeCompare(a.date));
+  // Lange duurloop van de laatste 3 dagen die veel langer was dan gepland
+  const farRun = acts.find((a) => a.date < today && a.date >= addDays(today, -3) && longOver(a, acts));
+  const far = farRun ? longOver(farRun, acts) : null;
   const bad = [];
   if (rec && rec.t) {
     const { t, base } = rec;
@@ -57,11 +63,16 @@ export function advice(todayPlan, today = todayISO()) {
     main = { level: 'warn', title: 'Vandaag rustig aan', text: `${cap(bad.join(', '))}. ${quality ? 'Maak van de kwaliteitstraining een rustige loop van ongeveer de helft, onder 145 bpm.' : 'Loop korter dan gepland en houd het onder 145 bpm, of neem een rustdag.'}` };
   } else if (bad.length === 1 && quality) {
     main = { level: 'warn', title: 'Let op je lichaam', text: `${cap(bad[0])}. Doe de training, maar begin rustig. Gaat de hartslag sneller omhoog dan normaal, stop dan na de helft van de herhalingen.` };
+  } else if (far && quality) {
+    main = { level: 'warn', title: 'Eerst herstellen', text: `${cap(fmtDate(farRun.date))} liep je ${fmtKm(far.km, 0)} km, ${fmtKm(far.over, 0)} km meer dan gepland. Doe vandaag de helft van de blokken, of loop alles rustig onder ${EASY_HR} bpm.` };
+  } else if (isRun && todayPlan.lang && todayPlan.km) {
+    main = { level: 'good', title: 'Lange duurloop', text: `Stop bij ${fmtKm(todayPlan.km, 0)} km, ook als het lekker gaat. Houd het rustig: onder ${EASY_HR} bpm. Extra kilometers kosten je dagen herstel.` };
   } else if (isRun) {
     main = { level: 'good', title: 'Train zoals gepland', text: quality ? 'Je herstel ziet er goed uit. Loop de herhalingen in het voorgeschreven tempo, niet sneller.' : `Je herstel ziet er goed uit. Houd het echt rustig: onder ${EASY_HR} bpm, ook als het makkelijk voelt.` };
   } else {
     main = { level: 'good', title: /sportschool/i.test(planned) ? 'Sportschooldag' : 'Rustdag', text: /sportschool/i.test(planned) ? 'Kracht houdt je benen sterk voor de laatste kilometers. Geen hardlopen vandaag.' : 'Rust is ook training: je lichaam wordt sterker tijdens herstel.' };
   }
+  if (far && !quality) notes.push(`${cap(fmtDate(farRun.date))} liep je ${fmtKm(far.over, 0)} km meer dan gepland. Neem je rust deze dagen serieus.`);
   if (bad.length && !isRun) notes.push(cap(bad.join(', ')) + '. Ga vroeg naar bed.');
 
   // Vorm (fitness min vermoeidheid) uit Intervals.icu
@@ -70,7 +81,6 @@ export function advice(todayPlan, today = todayISO()) {
     else if (rec.form > 10 && today < plan.MARATHON.date && addDays(today, 14) < plan.MARATHON.date) notes.push(`Je bent fris (vorm +${Math.round(rec.form)}). Precies goed voor een stevige week.`);
   }
   // Rustige lopen te hard?
-  const acts = store.all('act').filter((a) => a.date <= today).sort((a, b) => b.date.localeCompare(a.date));
   const easy = acts.filter((a) => isEasyRun(a) && a.avgHr).slice(0, 3);
   if (easy.length === 3 && easy.every((a) => a.avgHr >= EASY_HR)) notes.push(`Je laatste 3 rustige lopen zaten boven ${EASY_HR} bpm. Loop langzamer, desnoods met stukjes wandelen: zo bouw je je basis.`);
   // Te veel kilometers deze week?
@@ -82,7 +92,9 @@ export function advice(todayPlan, today = todayISO()) {
   // Lange duurloop morgen?
   const tomorrow = addDays(today, 1);
   const dow = new Date(tomorrow + 'T12:00').getDay();
-  if (w0 && dow === 0 && w0.lang >= 20) notes.push(`Morgen ${fmtKm(w0.lang, 0)} km: eet vanavond extra koolhydraten en drink goed.${today >= '2027-01-18' ? ' Neem gels mee om te oefenen.' : ''}`);
+  if (w0 && dow === (w0.langDag === 'za' ? 6 : 0) && w0.lang >= 20) notes.push(`Morgen ${fmtKm(w0.lang, 0)} km: eet vanavond extra koolhydraten en drink goed.`);
+  const tip = w0 && dow === (w0.langDag === 'za' ? 6 : 0) && w0.lang ? longRunTip(w0.lang, today) : '';
+  if (tip) notes.unshift(tip);
   return { ...main, notes: notes.slice(0, 2) };
 }
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);

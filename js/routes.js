@@ -1,13 +1,15 @@
 // Routekaart: alle gelopen routes over elkaar, en de route bij één training. GPS-sporen komen uit Intervals.icu.
 import * as store from './store.js';
 import * as sync from './sync.js';
+import { koppelOud } from './koppeling.js';
 import { fmtDate, fmtKm, esc } from './util.js';
 
 const icuId = (a) => (a.extId && a.extId.startsWith('icu-') ? a.extId.slice(4) : null);
 const sporen = new Map();            // id → [[lat, lon], ...] (leeg = geen GPS)
 let bewaard = null, geladen = false; // rondjes en parcoursen uit de locatie-app
-let periode = 'schema', afstand = 'alles', eigen = false;
-const PERIODE = [['4w', '4 weken'], ['schema', 'Dit schema'], ['jaar', '12 maanden'], ['alles', 'Alles']];
+let gekoppeld = false;              // oude lopen al gezocht in Intervals.icu (één keer per bezoek)
+let periode = 'jaar', afstand = 'alles', eigen = false;
+const PERIODE = [['4w', '4 weken'], ['schema', 'Dit schema'], ['jaar', 'Dit jaar'], ['alles', 'Alles']];
 const AFSTAND = [['alles', 'Elke afstand', 0, 999], ['kort', 'Tot 8 km', 0, 8], ['midden', '8–16 km', 8, 16], ['lang', 'Vanaf 16 km', 16, 999]];
 
 /** 'Encoded polyline' met 5 decimalen. */
@@ -52,11 +54,11 @@ function laadKaart() {
 }
 
 // ---------- alle routes ----------
-const lopen = () => store.all('act').filter((a) => a.category === 'run' && !a.indoor && icuId(a));
+const lopen = () => store.all('act').filter((a) => a.category === 'run' && !a.indoor);
 function gekozen(start) {
   const d = new Date(); let van = '';
   if (periode === '4w') { d.setDate(d.getDate() - 28); van = d.toLocaleDateString('sv'); }
-  else if (periode === 'jaar') { d.setFullYear(d.getFullYear() - 1); van = d.toLocaleDateString('sv'); }
+  else if (periode === 'jaar') van = d.getFullYear() + '-01-01';
   else if (periode === 'schema') van = start;
   const [, , lo, hi] = AFSTAND.find((x) => x[0] === afstand);
   return lopen().filter((a) => a.date >= van && (a.distanceKm || 0) >= lo && (a.distanceKm || 0) < hi).sort((a, b) => (a.date < b.date ? 1 : -1));
@@ -81,25 +83,34 @@ export async function render(view, start, opPagina) {
     <p class="muted" id="rtInfo" role="status">Routes laden…</p>
     <div class="rtkaart" id="rtKaart"></div>
     <p class="muted small">Hoe voller de kleur, hoe vaker je daar liep. Tik op een route om te zien welke training het was.</p>
-    <section class="card" id="rtTik" hidden></section>`;
+    <section class="card" id="rtTik" hidden></section>
+    <section class="card" id="rtMist" hidden></section>`;
   const $ = (s) => view.querySelector(s), info = $('#rtInfo'), vak = $('#rtKaart');
   const nog = () => vak.isConnected && opPagina();
   if (!sync.loggedIn()) { info.innerHTML = 'Log eerst in bij <a class="link" href="#/meer">Meer</a> om je routes te zien.'; $('#rtKaart').hidden = true; return; }
-  let map = null, K = null, eerste = true, bezig = '';
+  let map = null, K = null, eerste = true, bezig = '', zelf = false; // zelf: de kaart is met de hand verschoven
   const teken = (passen) => {
     const lijst = gekozen(start), met = lijst.filter((a) => (sporen.get(icuId(a)) || []).length > 1);
     const km = met.reduce((t, a) => t + (a.distanceKm || 0), 0);
     info.textContent = bezig || (met.length ? `${met.length} ${met.length === 1 ? 'route' : 'routes'}, samen ${fmtKm(km, 0)} km.` : 'Geen routes met GPS in deze keuze.');
+    // Pas na het zoeken weten we zeker welke lopen geen route hebben.
+    const mist = $('#rtMist'), n = gekoppeld ? lijst.filter((a) => !icuId(a)).length : 0;
+    mist.hidden = !n || !!bezig;
+    if (n) mist.innerHTML = `<h2>${n} ${n === 1 ? 'loop' : 'lopen'} zonder route</h2>
+      <p>Deze ${n === 1 ? 'training komt' : 'trainingen komen'} uit een Garmin-CSV of zijn met de hand ingevoerd, dus zonder GPS. In Intervals.icu is er geen passende loop bij gevonden. Zo haal je oude routes alsnog op:</p>
+      <ol class="steps"><li>Vraag bij <a class="link" href="https://www.garmin.com/account/datamanagement/exportdata/" target="_blank" rel="noopener">Garmin</a> een export van je gegevens aan. Je krijgt later een mail met een downloadlink.</li>
+      <li>Kopieer die link en plak hem bij <a class="link" href="https://intervals.icu/settings" target="_blank" rel="noopener">Intervals.icu</a> in de instellingen, bij <b>Import All Garmin Data</b>.</li>
+      <li>Open daarna deze pagina opnieuw. De routes komen er dan vanzelf bij.</li></ol>`;
     if (!map) return;
     const lijnen = met.map((a) => sporen.get(icuId(a)));
     map.getSource('lopen').setData({ type: 'FeatureCollection', features: met.map((a, i) => ({ type: 'Feature', properties: { id: a.id }, geometry: { type: 'LineString', coordinates: lijnen[i].map((q) => [q[1], q[0]]) } })) });
     K.lijn(map, 'eigen', eigen ? (bewaard || []).map((r) => r.punten) : [], { breedte: 3 });
-    if (passen && lijnen.length) K.passend(map, kader(lijnen), 24);
+    if (passen && !zelf && lijnen.length) K.passend(map, kader(lijnen), 24);
   };
   view.querySelectorAll('.chip').forEach((b) => { b.onclick = () => {
     if (b.dataset.p) periode = b.dataset.p; else if (b.dataset.a) afstand = b.dataset.a; else eigen = !eigen;
     view.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c.dataset.p ? c.dataset.p === periode : c.dataset.a ? c.dataset.a === afstand : eigen)));
-    $('#rtTik').hidden = true; if (map) map.setFilter('gekozen', ['==', ['get', 'id'], '']);
+    zelf = false; $('#rtTik').hidden = true; if (map) map.setFilter('gekozen', ['==', ['get', 'id'], '']);
     teken(!b.dataset.e);
   }; });
   const kaart = laadKaart().then(async (k) => {
@@ -109,6 +120,7 @@ export async function render(view, start, opPagina) {
     map.addSource('lopen', { type: 'geojson', data: { type: 'FeatureCollection', features: [] } });
     map.addLayer({ id: 'lopen', type: 'line', source: 'lopen', layout, paint: { 'line-color': '#B3261E', 'line-opacity': 0.32, 'line-width': ['interpolate', ['linear'], ['zoom'], 9, 2, 14, 5] } });
     map.addLayer({ id: 'gekozen', type: 'line', source: 'lopen', layout, filter: ['==', ['get', 'id'], ''], paint: { 'line-color': '#0B1F3A', 'line-width': 5 } });
+    map.on('movestart', (e) => { if (e.originalEvent) zelf = true; });
     map.on('click', (e) => {
       const { x, y } = e.point, raak = [...new Set(map.queryRenderedFeatures([[x - 10, y - 10], [x + 10, y + 10]], { layers: ['lopen'] }).map((f) => f.properties.id))];
       const a = raak.map((id) => store.get(id)).filter(Boolean).sort((p, q) => (p.date < q.date ? 1 : -1)), el = $('#rtTik'); if (!el) return;
@@ -123,10 +135,17 @@ export async function render(view, start, opPagina) {
     if (bewaard.length) $('#rtEigen').hidden = false;
     teken(true);
     // Nieuwste eerst, zodat je meteen iets ziet.
-    const ids = lopen().sort((a, b) => (a.date < b.date ? 1 : -1)).map(icuId);
-    const mis = await haalNieuw(ids, nog, (i, n) => { bezig = `Routes ophalen: ${i} van ${n}…`; teken(i <= 6); });
+    let koppelfout = '';
+    if (!gekoppeld) {
+      bezig = 'Oude trainingen zoeken in Intervals.icu…'; teken(false);
+      try { await koppelOud(); gekoppeld = true; } catch (e) { koppelfout = ' Oude trainingen zoeken lukte niet: ' + e.message; }
+      bezig = ''; if (!nog()) return;
+    }
+    const ids = lopen().filter(icuId).sort((a, b) => (a.date < b.date ? 1 : -1)).map(icuId);
+    const mis = await haalNieuw(ids, nog, (i, n) => { bezig = `Routes ophalen: ${i} van ${n}…`; teken(true); });
     bezig = ''; if (!nog()) return;
-    await kaart; teken(false);
+    teken(true); await kaart; if (!nog()) return;
+    info.textContent += koppelfout;
     if (mis) info.textContent += ` ${mis} ${mis === 1 ? 'route kon' : 'routes konden'} niet worden opgehaald; dat gaat de volgende keer opnieuw.`;
   } catch (e) { bezig = ''; if (nog()) { teken(false); info.textContent = (sporen.size ? info.textContent + ' ' : '') + 'Ophalen lukte niet: ' + e.message; } }
 }

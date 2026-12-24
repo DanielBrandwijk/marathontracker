@@ -4,6 +4,7 @@ Uitkomst per stuk weg is een getal met bits:
   1 water, 2 bos/park/natuur, 4 open polder, 8 industrie/snelweg/spoor/drukke weg, 16 molen/uitkijkpunt/kasteel
 """
 import math
+import re
 import numpy as np
 import osmium
 from PIL import Image, ImageDraw
@@ -22,6 +23,8 @@ LELIJK = {('landuse', x) for x in ('industrial', 'commercial', 'retail', 'railwa
 SPOOR = {'rail', 'light_rail'}
 SNEL = {'motorway', 'trunk', 'motorway_link', 'trunk_link'}
 DRUK = {'primary', 'secondary'}
+WEG = DRUK | {'tertiary', 'unclassified', 'primary_link', 'secondary_link'}
+NWEG = re.compile(r'(^|;)\s*N\s?\d')
 
 
 def pix(lat, lon):
@@ -36,7 +39,7 @@ def dik(m, meter):
 class Omgeving:
     def __init__(self, bron):
         self.water, groen, open_, lelijk = (np.zeros((H, B), bool) for _ in range(4))
-        lijn = {k: Image.new('1', (B, H)) for k in ('water', 'spoor', 'snel', 'druk')}
+        lijn = {k: Image.new('1', (B, H)) for k in ('water', 'spoor', 'snel', 'nweg', 'druk')}
         pen = {k: ImageDraw.Draw(v) for k, v in lijn.items()}
         mooi = Image.new('1', (B, H))
         mp = ImageDraw.Draw(mooi)
@@ -55,6 +58,7 @@ class Omgeving:
                 soort = ('water' if t.get('waterway') in ('river', 'canal') and t.get('tunnel') is None else
                          'spoor' if t.get('railway') in SPOOR and t.get('tunnel') != 'yes' else
                          'snel' if t.get('highway') in SNEL and t.get('tunnel') != 'yes' else
+                         'nweg' if t.get('highway') in WEG and NWEG.search(t.get('ref') or '') and t.get('tunnel') != 'yes' else
                          'druk' if t.get('highway') in DRUK else None)
                 if soort:
                     p = [pix(q.location.lat, q.location.lon) for q in o.nodes if q.location.valid()]
@@ -73,7 +77,7 @@ class Omgeving:
         rivier = ndimage.binary_opening(self.water, np.ones((9, 9), bool))
         water = dik(breed | haal('water'), 40) | dik(rivier, 100)
         deel = ndimage.uniform_filter((open_ | self.water).astype(np.float32), 21) >= 0.65
-        slecht = dik(lelijk, 25) | dik(haal('snel'), 120) | dik(haal('spoor'), 50) | dik(haal('druk'), 25)
+        slecht = dik(lelijk, 25) | dik(haal('snel'), 120) | dik(haal('spoor'), 50) | dik(haal('nweg'), 60) | dik(haal('druk'), 25)
         self.kaart = (water * 1 + dik(groen, 15) * 2 + deel * 4 + slecht * 8 + dik(np.array(mooi, bool), 150) * 16).astype(np.uint8)
         print(n, 'vlakken; deel van de kaart per soort:', [round(float((self.kaart & b > 0).mean()), 3) for b in (1, 2, 4, 8, 16)])
 

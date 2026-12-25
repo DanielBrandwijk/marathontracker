@@ -95,8 +95,8 @@ export const rekenPlekken = (r, plekken) => (plekken || []).map((q, i) => {
   const t = g.doorkomst(q.d, r.reeks, r.start, r.streef);
   return { ...q, i, tijd: t.t, geweest: t.geweest, min: Math.round((t.t - r.nu) / 60000), reis: i ? Math.max(1, Math.round(q.reis / 60)) : 0, weg: i ? t.t - (q.reis + 300) * 1000 : null };
 });
-const hoe = (q) => (q.vervoer === 'fiets' ? 'fietsen' : 'lopen');
-export const routeUrl = (q) => `https://www.google.com/maps/dir/?api=1&amp;destination=${+q.lat},${+q.lon}&amp;travelmode=${q.vervoer === 'fiets' ? 'bicycling' : 'walking'}`;
+export const hoe = (q) => ({ fiets: 'fietsen', auto: 'met de auto, parkeren meegerekend' }[q.vervoer] || 'lopen');
+export const routeUrl = (q) => `https://www.google.com/maps/dir/?api=1&amp;destination=${+q.lat},${+q.lon}&amp;travelmode=${{ fiets: 'bicycling', auto: 'driving' }[q.vervoer] || 'walking'}`;
 /** Balk van start tot finish, met de loper en de kijkplekken. */
 export function balkHtml(r, plekken) {
   if (!r.lengte) return '';

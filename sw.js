@@ -1,10 +1,10 @@
 // Zorgt dat de app ook zonder internet opent.
-const CACHE = 'marathontracker-v15';
+const CACHE = 'marathontracker-v16';
 const SHARED = 'gedeeld';
 const ASSETS = [
   './', './index.html', './styles.css', './config.js', './manifest.webmanifest',
   './js/app.js', './js/store.js', './js/sync.js', './js/util.js', './js/garmin.js',
-  './js/plan.js', './js/predict.js', './js/charts.js', './js/body.js', './js/bereikt.js', './js/check.js', './js/rapport.js', './js/koppeling.js', './js/prognose.js', './js/schoenen.js', './js/fitness.js', './js/terugblik.js', './js/detail.js', './js/coach.js', './js/workouts.js', './js/vergelijk.js', './js/voeding.js', './js/aanpassen.js', './js/wedstrijd.js', './js/routes.js', './volg/kaart.js', './volg/geo.js',
+  './js/plan.js', './js/predict.js', './js/charts.js', './js/body.js', './js/bereikt.js', './js/check.js', './js/rapport.js', './js/koppeling.js', './js/prognose.js', './js/schoenen.js', './js/fitness.js', './js/terugblik.js', './js/detail.js', './js/coach.js', './js/workouts.js', './js/vergelijk.js', './js/voeding.js', './js/aanpassen.js', './js/wedstrijd.js', './js/kracht.js', './js/oefeningen.js', './js/routes.js', './volg/kaart.js', './volg/geo.js',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'
 ];
 

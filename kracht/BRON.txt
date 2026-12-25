@@ -1,0 +1,3 @@
+Oefeningen, model en speler: https://github.com/cihataykas/talktofit-3d-exercises (MIT, zie LICENSE.txt)
+Fitnessapparaten: https://github.com/devteamdrew/gym3d (MIT, zie equipment/gym3d-LICENSE.txt)
+3D-weergave: three.js (MIT)

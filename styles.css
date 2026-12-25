@@ -548,3 +548,33 @@ a.chip[aria-current=page] { background: var(--brand-btn); border-color: var(--br
 .rtkaart.klein { height: 300px; min-height: 0; margin: 8px 0 0; }
 .rtkaart .speld { min-width: 26px; height: 26px; border-radius: 13px; border: 2px solid #fff; color: #fff; background: #14733A; font: 700 13px/22px system-ui, sans-serif; text-align: center; }
 .rtkaart .speld.finish { background: #FF6B1A; color: #0B1F3A; }
+
+/* Krachtoefeningen */
+.krlijst { list-style: none; margin: 0; padding: 0; }
+.krlijst li + li { border-top: 1px solid var(--line); }
+.krlijst a { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 56px; padding: 8px 0; color: inherit; text-decoration: none; }
+.krlijst b, .krlijst small { display: block; }
+.krlijst small, .krmet { color: var(--ink-3); font-size: 14px; }
+.krmet { text-align: right; max-width: 40%; }
+.krspeler { padding: 0 0 12px; overflow: hidden; }
+.krdoek { position: relative; height: 46vh; min-height: 300px; background: #e9e4dc; }
+.krcanvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.krmelding { position: absolute; inset: 0; margin: 0; padding: 20px; display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; color: #4f3f33; }
+.krmelding .btn { width: auto; }
+.krmelding[hidden], .krvorm[hidden] { display: none; }
+.krvorm { display: flex; flex-wrap: wrap; gap: 6px; padding: 12px 16px 0; }
+.krvorm [data-vorm=fout][aria-pressed=true] { background: var(--bad-bg); border-color: var(--bad); color: var(--bad); }
+.krvorm [data-vorm=goed][aria-pressed=true] { background: var(--good-bg); border-color: var(--good); color: var(--good); }
+.krtijd { display: block; width: calc(100% - 32px); height: 36px; margin: 6px 16px 0; accent-color: var(--brand-btn); }
+.krknoppen { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 16px 0; }
+.krknoppen .btn { width: auto; min-width: 92px; min-height: 44px; padding: 6px 10px; font-size: 15px; }
+.krtempo { display: flex; gap: 6px; }
+.krtempo .chip, .krvorm .chip { padding: 8px 10px; }
+.krtip { margin: 10px 16px 0; font-size: 14px; }
+.kruitleg { margin: 0; padding-left: 22px; }
+.kruitleg li + li { margin-top: 8px; }
+.krspieren { list-style: none; margin: 0; padding: 0; }
+.krspieren button { display: grid; grid-template-columns: 1fr 1fr; align-items: center; gap: 12px; width: 100%; min-height: 44px; padding: 4px 8px; border: 0; border-radius: 10px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.krspieren button[aria-pressed=true] { background: var(--surface-2); font-weight: 700; }
+.krspieren i { height: 10px; border-radius: 5px; background: var(--plan); overflow: hidden; }
+.krspieren i b { display: block; height: 100%; background: #ff5a4e; }

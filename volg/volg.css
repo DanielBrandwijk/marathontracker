@@ -7,6 +7,11 @@ main { max-width: 860px; margin: 0 auto; padding: 12px; }
 #stand.live { border-color: var(--groen); background: #EAF7EF; } #stand.live b { color: var(--groen); }
 #stand.schatting { border-color: var(--oranje); background: #FFF1E8; } #stand.schatting b { color: #A33A00; }
 #stand.oud { border-color: #6B7785; background: #ECEFF3; } #stand.oud b { color: #46515E; }
+#cijfers { margin-top: 12px; } .tegels { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tegels > div, .eindtijd { background: #fff; border: 1px solid var(--lijn); border-radius: 14px; padding: 10px 14px; }
+.tegels span, .tegels small, .eindtijd span, .eindtijd small { display: block; font-size: 15px; color: var(--zacht); }
+.tegels b, .eindtijd b { display: block; font-size: 32px; line-height: 38px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.eindtijd { margin-top: 10px; border-color: var(--nacht); }
 #kaartvak { position: relative; margin: 12px 0; } #kaart { height: 52vh; min-height: 300px; border-radius: 14px; overflow: hidden; border: 1px solid var(--lijn); }
 #volgknop { position: absolute; left: 50%; transform: translateX(-50%); bottom: 14px; background: var(--nacht); color: #fff; border: 0; border-radius: 24px; font: inherit; font-weight: 600; min-height: 48px; padding: 8px 20px; box-shadow: 0 2px 8px #0005; }
 section { background: #fff; border: 1px solid var(--lijn); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; } h2 { font-size: 19px; margin: 0 0 6px; }

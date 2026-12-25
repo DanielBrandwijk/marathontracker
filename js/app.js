@@ -19,6 +19,7 @@ import * as voeding from './voeding.js';
 import * as aanpassen from './aanpassen.js';
 import * as wedstrijd from './wedstrijd.js';
 import * as kracht from './kracht.js';
+import { dagVan } from './krachttraining.js';
 import { prognose } from './prognose.js';
 import { parseGarmin, buildImport, TYPES } from './garmin.js';
 import {
@@ -168,7 +169,7 @@ function todayCardHtml(today, all) {
     <div class="today-head"><h2>Vandaag</h2><span class="muted">${esc(fmtDate(today))}</span></div>
     ${p ? `<p class="today-plan${p.race ? ' week-race' : ''}">${esc(p.t)}</p>${p.hr ? `<p class="today-hr">${esc(p.hr)}</p>` : ''}` : '<p class="muted">Geen schema voor vandaag.</p>'}
     ${coach.cardHtml(p)}
-    ${p && /sportschool|kracht/i.test(p.t) && !/geen kracht/i.test(p.t) ? '<p><a class="btn btn-secondary" href="#/kracht">Bekijk de krachtoefeningen</a></p>' : ''}
+    ${p && /sportschool|kracht/i.test(p.t) && !/geen kracht/i.test(p.t) ? `<p><a class="btn btn-secondary" href="#/kracht/${dagVan(p.t)}">Bekijk je krachttraining</a></p>` : ''}
     ${doneToday.length ? `<h3>Gedaan</h3>${actList(doneToday)}` : `<button class="btn btn-accent btn-big" data-act="add">${ICON.plus}Gedaan? Vul in hoe het ging</button>`}
     ${check.feelInlineHtml()}
   </section>`;
@@ -274,7 +275,7 @@ function renderActs() {
   const chip = (v, l) => `<button class="chip" data-act="filter" data-v="${v}" aria-pressed="${actFilter === v}">${l}</button>`;
   let html = `<h1>Trainingen</h1><div class="chips" role="group" aria-label="Filter">${chip('all', 'Alles')}${chip('run', 'Hardlopen')}${chip('gym', 'Sportschool')}${chip('other', 'Overig')}</div>`;
   if (actFilter === 'all' || actFilter === 'run') html += `<p><a class="btn btn-secondary" href="#/routes">Al mijn routes op de kaart</a></p>` + schoenen.cardHtml();
-  if (actFilter === 'all' || actFilter === 'gym') html += '<p><a class="btn btn-secondary" href="#/kracht">Krachtoefeningen in 3D</a></p>';
+  if (actFilter === 'all' || actFilter === 'gym') html += '<p><a class="btn btn-secondary" href="#/kracht">Krachttraining en oefeningen</a></p>';
   if (!groups.size) html += '<section class="card"><p class="empty">Nog geen trainingen. Voeg er een toe of importeer uit Garmin.</p></section>';
   for (const [k, list] of groups) {
     const st = plan.stats(list);

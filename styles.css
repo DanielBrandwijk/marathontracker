@@ -578,3 +578,6 @@ a.chip[aria-current=page] { background: var(--brand-btn); border-color: var(--br
 .krspieren button[aria-pressed=true] { background: var(--surface-2); font-weight: 700; }
 .krspieren i { height: 10px; border-radius: 5px; background: var(--plan); overflow: hidden; }
 .krspieren i b { display: block; height: 100%; background: #ff5a4e; }
+.krdagen { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.krdagen .muted { margin: 0; }
+.krdoel { font-weight: 700; text-align: right; max-width: 45%; font-variant-numeric: tabular-nums; }

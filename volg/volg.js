@@ -1,14 +1,15 @@
 // Supporterskaart: volgt de loper met een geheime link. Zonder inlog, en zonder iets te bewaren.
 import * as g from './geo.js';
 import * as K from './kaart.js';
+import * as L from './live.js';
 
-const { esc, km, klok, tempoTekst } = g;
+const { esc, klok, duur } = g;
 const $ = (s) => document.querySelector(s);
 const API = 'https://ijjfyxqhvdodpxhrvntm.supabase.co/rest/v1/rpc/hl_volg';
 const SLEUTEL = 'sb_publishable_MA9LoY4p1CAiubU6paW1QA_d4SZmEp_';
 
 let token = location.hash.slice(1), s = null, metingen = [], laatsteId = 0, verschil = 0, gelukt = 0, netFout = false;
-let map = null, loper = null, contact = null, volg = true, eind = false, klok1 = null;
+let map = null, loper = null, contact = null, volg = true, eind = false, standNu = null, klok1 = null;
 const nu = () => Date.now() + verschil;
 
 async function haal() {
@@ -22,7 +23,7 @@ async function haal() {
     if (j.status !== 'actief') { klaar(j); return; }
     verschil = Date.parse(j.nu) - Date.now();
     const eerste = !s; s = { ...(s || {}), ...j };
-    for (const [id, t, lat, lon] of j.punten) { if (id > laatsteId) { laatsteId = id; metingen.push({ t, lat, lon }); } }
+    for (const [id, t, lat, lon, m] of j.punten) { if (id > laatsteId) { laatsteId = id; metingen.push({ t, lat, lon, m }); } }
     metingen.sort((a, b) => a.t - b.t);   // punten uit de wachtrij kunnen later binnenkomen
     if (eerste) begin();
   } catch (e) { netFout = true; }
@@ -31,7 +32,7 @@ async function haal() {
 
 function klaar(j) {
   eind = true; clearInterval(klok1); map?.remove(); map = null;
-  $('#kaartvak').hidden = true; $('#lijsten').innerHTML = '';
+  $('#kaartvak').hidden = true; $('#lijsten').innerHTML = ''; $('#cijfers').innerHTML = '';
   $('#titel').textContent = j.loper ? `${j.loper} volgen` : 'Supporterskaart'; $('#onder').textContent = j.naam || '';
   const el = $('#stand'); el.className = j.status === 'finish' ? 'live' : '';
   el.innerHTML = j.status === 'finish' ? `<b>🎉 ${esc(j.loper)} is gefinisht!</b><p>Om ${klok(Date.parse(j.op))}. Het delen is vanzelf gestopt.</p>`
@@ -66,22 +67,18 @@ function teken() {
   const el = $('#stand');
   if (!s) { if (netFout) el.innerHTML = '<b>Geen verbinding</b><p>Ik probeer het steeds opnieuw.</p>'; return; }
   const n = nu(), start = Date.parse(s.start_op), laatst = metingen[metingen.length - 1];
-  const contactOp = s.laatst_op ? Date.parse(s.laatst_op) : null;
-  const reeks = p ? g.volgParcours(p, metingen, start, s.tempo_s) : [];
-  const st = p ? g.stand(p, reeks, n, start, s.tempo_s, laatst ? Math.min(laatst.t, contactOp ?? laatst.t) : null)
-    : { soort: !laatst ? (n < start ? 'wacht' : 'oud') : n - laatst.t <= g.LIVE_MS ? 'live' : 'oud', d: null };
-  // Wel een verse meting, maar niet op het parcours (omgelopen of verkeerd gelopen): gewoon live tonen.
-  const ernaast = p && laatst && n >= start && st.soort !== 'live' && n - laatst.t <= g.LIVE_MS;
-  if (ernaast) st.soort = 'live';
+  const st = L.bereken({ p, lengte: lengte || s.doel_m || 0, metingen, start, tempo: s.tempo_s, nu: n }), { reeks, ernaast } = st;
+  standNu = st.soort === 'wacht' ? null : st;
   // Als deze pagina zelf geen internet heeft, weten we het ook niet zeker.
   const eigen = netFout ? `<p class="haast">Jij hebt zelf geen verbinding (laatste gegevens: ${g.geleden(Date.now() - gelukt)}).</p>` : '';
   const wanneer = laatst ? `Laatste contact: <strong>${klok(laatst.t, true)}</strong> (${g.geleden(n - laatst.t)})` : 'Nog geen contact gehad met de telefoon.';
-  const waar = st.d != null && lengte ? `Bij <strong>${km(st.d)} km</strong> van ${km(lengte)} · tempo ${tempoTekst(st.tempo)} per km` : '';
   const verborgen = s.verborgen ? '<p>De loper is bij een verborgen plek. De positie wordt daar niet gedeeld.</p>' : '';
   const accu = s.accu != null && s.accu <= 15 ? `<p>🪫 De telefoon van de loper heeft nog ${s.accu}% accu.</p>` : '';
   const kop = { wacht: `Start om ${klok(start)}`, live: '● Live', schatting: '◌ Schatting, geen live positie', oud: p ? '◌ Al lang geen contact, onzekere schatting' : '◌ Geen live positie' }[st.soort];
   el.className = st.soort === 'wacht' ? '' : st.soort;
-  el.innerHTML = `<b>${kop}</b>${st.soort === 'wacht' ? `<p>Nog ${Math.max(1, Math.ceil((start - n) / 60000))} min. De pagina ververst vanzelf.</p>` : `${waar ? `<p>${waar}</p>` : ''}<p>${wanneer}</p>`}${verborgen}${accu}${ernaast ? '<p>De loper is nu niet op het parcours. De afstand en tijden zijn geschat.</p>' : ''}${eigen}`;
+  el.innerHTML = `<b>${kop}</b>${st.soort === 'wacht' ? `<p>Nog ${Math.max(1, Math.ceil((start - n) / 60000))} min. De pagina ververst vanzelf.</p>` : `<p>${wanneer}</p>`}${verborgen}${accu}${ernaast ? '<p>De loper is nu niet op het parcours. De afstand komt daarom van de gps.</p>' : ''}${eigen}`;
+  const c = st.soort === 'wacht' ? '' : L.cijfersHtml(st);
+  if (c !== vorigeCijfers) { vorigeCijfers = c; $('#cijfers').innerHTML = c; }
   tekenKaart(st, laatst, reeks);
   tekenLijsten(st, reeks, start, n);
 }
@@ -111,9 +108,10 @@ function tekenKaart(st, laatst, reeks) {
   } else K.lijn(map, 'spoor', [metingen.map((m) => [m.lat, m.lon])], { kleur: '#2D6CDF', breedte: 4, rand: false });
 }
 
-let vorigeHtml = '';
+let vorigeHtml = '', vorigeCijfers = '';
+// De looptijd loopt door tussen twee metingen.
+setInterval(() => { const el = $('#lt'); if (el && standNu && !eind) el.textContent = duur(Math.max(0, nu() - standNu.start) / 1000); }, 1000);
 function tekenLijsten(st, reeks, start, n) {
-  if (!p) return;
   let h = '';
   const tijd = (d) => g.doorkomst(d, reeks, start, s.tempo_s);
   if (s.plekken.length) {
@@ -124,8 +122,7 @@ function tekenLijsten(st, reeks, start, n) {
         ${t.geweest ? '' : `<a class="k" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/dir/?api=1&amp;destination=${+q.lat},${+q.lon}&amp;travelmode=${q.vervoer === 'fiets' ? 'bicycling' : 'walking'}">Route hierheen</a>`}</div>`;
     }).join('') + '</section>';
   }
-  h += `<section><h2>Doorkomsttijden</h2><table><tr><th>Punt</th><th class="r">Tijd</th></tr>${g.kmPunten(lengte).map((q) => { const t = tijd(q.d); return `<tr class="${t.geweest ? 'geweest' : ''} ${q.naam === 'Finish' ? 'fin' : ''}"><td>${esc(q.naam)}${t.geweest ? ' ✓' : ''}</td><td class="r">${t.geweest ? '' : '± '}${klok(t.t)}</td></tr>`; }).join('')}</table>
-    <p class="zacht">Met ± is een verwachting: eerst volgens het streeftempo, onderweg steeds meer volgens het echte tempo.</p></section>`;
+  h += `<section>${L.tijdenHtml(st)}</section>`;
   if (h !== vorigeHtml) { vorigeHtml = h; $('#lijsten').innerHTML = h; }
 }
 

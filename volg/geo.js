@@ -34,7 +34,7 @@ export function vereenvoudig(p, marge = 4) {
 const rond = (v) => Math.round(v * 1e5) / 1e5;
 
 /** Dichtstbijzijnde plek op het lijnstuk a-b: hoe ver ernaast (weg) en hoe ver erlangs (deel 0-1). */
-function naarLijnstuk(lat, lon, a, b) {
+export function naarLijnstuk(lat, lon, a, b) {
   const kx = Math.cos(lat * RAD) * 111320, ky = 111320;
   const ax = (a[1] - lon) * kx, ay = (a[0] - lat) * ky, bx = (b[1] - lon) * kx, by = (b[0] - lat) * ky;
   const dx = bx - ax, dy = by - ay, l = dx * dx + dy * dy;

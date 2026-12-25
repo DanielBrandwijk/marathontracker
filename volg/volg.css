@@ -18,9 +18,9 @@ h2 { font-size: 18px; margin: 0 0 4px; } section p { margin: 4px 0 0; }
 .balk .punt { top: -7px; width: 26px; height: 26px; margin-left: -13px; border-radius: 50%; background: var(--vlak); border: 3px solid var(--primair); font-weight: 700; font-size: 13px; line-height: 20px; text-align: center; }
 .balk .punt.geweest { background: var(--primair); color: var(--opprimair); }
 .balk .wie { top: -14px; width: 40px; height: 40px; margin-left: -20px; border-radius: 50%; background: var(--loper); border: 3px solid #fff; font-size: 20px; line-height: 33px; text-align: center; }
-.balk .wie.onzeker { background: #8A95A3; border-style: dashed; }
+.balk .wie.onzeker { background: #8A95A3; }
 .onderbalk { display: flex; justify-content: space-between; font-size: 15px; color: var(--zacht); }
-#volgende section { background: var(--primairzacht); border: 0; } #volgende b.groot { display: block; font-size: 25px; line-height: 1.25; } #volgende .klein, .eindtijd span, .eindtijd small { color: var(--tekst); }
+section.volgende { background: var(--primairzacht); border: 0; } section.volgende b.groot { display: block; font-size: 25px; line-height: 1.25; } section.volgende .klein, .eindtijd span, .eindtijd small { color: var(--tekst); }
 .tegels { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .tegels > div, .eindtijd { background: var(--vlak); border: 1px solid var(--rand); border-radius: 18px; padding: 10px 16px; min-width: 0; }
 .tegels span, .tegels small, .eindtijd span, .eindtijd small { display: block; font-size: 15px; } .tegels span, .tegels small { color: var(--zacht); }

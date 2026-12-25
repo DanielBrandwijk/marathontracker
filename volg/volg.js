@@ -3,7 +3,7 @@ import * as g from './geo.js';
 import * as K from './kaart.js';
 import * as L from './live.js';
 
-const { esc, km, klok, duur, tempoTekst } = g;
+const { esc, klok, duur } = g;
 const $ = (s) => document.querySelector(s);
 const API = 'https://ijjfyxqhvdodpxhrvntm.supabase.co/rest/v1/rpc/hl_volg';
 const SLEUTEL = 'sb_publishable_MA9LoY4p1CAiubU6paW1QA_d4SZmEp_';
@@ -47,25 +47,10 @@ function klaar(j) {
     : '<section><h2>Deze link werkt niet (meer)</h2><p>Vraag om een nieuwe link.</p></section>');
 }
 function finish(j) {
-  const op = Date.parse(j.op), start = Date.parse(j.start_op), lengte = j.lengte || 0, tijd = (op - start) / 1000;
-  document.title = `${j.loper} is gefinisht!`; $('#titel').textContent = `${j.loper} is gefinisht!`;
-  const kop = $('header'), vak = $('#onder'); kop.classList.add('finish');
-  vak.innerHTML = `${tijd > 0 ? `<span class="tijd">${duur(tijd)}</span><br>` : ''}${esc(j.naam)}<br>binnen om ${klok(op)}`;
-  // Confetti boven en onder de tekst, zodat alles leesbaar blijft.
-  const kleur = ['#E8590C', '#FFB27D', '#fff', '#7FC3A8'];
-  for (let i = 0; i < 46; i++) {
-    const x = document.createElement('i'), boven = i % 3; x.className = 'snipper'; x.setAttribute('aria-hidden', 'true');
-    x.style.cssText = `left:${2 + Math.random() * 94}%;${boven ? 'top' : 'bottom'}:${10 + Math.random() * 66}px;background:${kleur[i % 4]};transform:rotate(${Math.random() * 180}deg);animation-delay:${Math.random() * 0.8}s`;
-    kop.append(x);
-  }
-  if (!(tijd > 0) || !lengte) return;
-  zet('#cijfers', `<div class="tegels"><div><span>Gemiddeld</span><b>${tempoTekst(tijd / lengte * 1000)}</b><small>per km</small></div><div><span>Afstand</span><b>${km(lengte)}</b><small>km</small></div></div>`);
-  // De gps-teller wijkt iets af van het parcours: op maat maken, zodat de finish klopt.
-  const v = (j.verloop || []).filter(([t, m]) => t < op && m > 0), tot = v.length ? v[v.length - 1][1] : 0;
-  if (tot < lengte * 0.8 || v.length < 10) return;
-  const f = Math.min(1, lengte / tot); let d = 0;
-  const reeks = [...v.map(([t, m]) => ({ t, d: d = Math.max(d, m * f) })).filter((q) => q.d < lengte), { t: op, d: lengte }];
-  zet('#lijsten', `<section><h2>Tussentijden</h2><table><tr><th>Punt</th><th class="r">Tijd</th><th class="r">Na de start</th></tr>${g.kmPunten(lengte).map((q) => { const t = q.naam === 'Finish' ? op : g.doorkomst(q.d, reeks, start, j.tempo_s).t; return `<tr class="${q.naam === 'Finish' ? 'fin' : ''}"><td>${esc(q.naam)}</td><td class="r">${klok(t)}</td><td class="r">${duur((t - start) / 1000)}</td></tr>`; }).join('')}</table></section>`);
+  const u = L.uitslag(j), kop = $('header');
+  document.title = $('#titel').textContent = `${j.loper} is gefinisht!`; kop.classList.add('finish');
+  $('#onder').innerHTML = `${u.tijd > 0 ? `<span class="tijd">${duur(u.tijd)}</span><br>` : ''}${esc(j.naam)}<br>binnen om ${klok(u.op)}`;
+  L.confetti(kop); zet('#cijfers', u.cijfers); zet('#lijsten', u.tijden);
 }
 
 // ---------- onderweg ----------
@@ -87,41 +72,19 @@ function teken() {
   if (eind) return;
   if (!s) { if (netFout) zetStand('Geen verbinding. Ik probeer het steeds opnieuw.', 'oud'); return; }
   const n = nu(), start = Date.parse(s.start_op), totaal = lengte || s.doel_m || 0;
-  const st = L.bereken({ p, lengte: totaal, metingen, start, tempo: s.tempo_s, nu: n }), wacht = st.soort === 'wacht', laatst = st.laatst;
+  const st = L.bereken({ p, lengte: totaal, metingen, start, tempo: s.tempo_s, nu: n }), wacht = st.soort === 'wacht';
   standNu = wacht ? null : st;
-  const contact = laatst ? g.geleden(n - laatst.t) : 'nog geen contact';
-  zetStand(wacht ? `Start om ${klok(start)} · over ${wachttijd(start - n)}` : st.soort === 'live' ? `● Live · ${contact}` : st.soort === 'schatting' ? `◌ Schatting · laatste contact ${contact}` : `◌ Niet live · ${laatst ? 'laatste contact ' : ''}${contact}`, st.soort);
-
-  const b = [];
+  zetStand(L.standTekst(st), st.soort);
   // Als deze pagina zelf geen internet heeft, weten we het ook niet zeker.
-  if (netFout) b.push(`<p class="haast">Jij hebt zelf geen verbinding (laatste gegevens: ${g.geleden(Date.now() - gelukt)}).</p>`);
-  if (st.soort === 'oud' && p) b.push('<p>Er is al lang geen contact. De plek en de tijden zijn onzeker.</p>');
-  if (s.verborgen) b.push('<p>De loper is bij een verborgen plek. De positie wordt daar niet gedeeld.</p>');
-  if (st.ernaast) b.push('<p>De loper is nu niet op het parcours. De afstand komt daarom van de gps.</p>');
-  if (s.accu != null && s.accu <= 15) b.push(`<p>🪫 De telefoon van de loper heeft nog ${s.accu}% accu.</p>`);
-  zet('#bericht', b.length ? `<section>${b.join('')}</section>` : '');
-
-  const plekken = s.plekken.map((q, i) => {
-    const t = g.doorkomst(q.d, st.reeks, start, s.tempo_s), reis = i ? Math.max(1, Math.round(q.reis / 60)) : 0;
-    return { ...q, i, tijd: t.t, geweest: t.geweest, min: Math.round((t.t - n) / 60000), reis, weg: i ? t.t - (q.reis + 300) * 1000 : null };
-  });
-  zet('#balk', totaal ? balkHtml(st, totaal, plekken) : '');
-  const eerst = plekken.find((q) => !q.geweest);
-  zet('#volgende', eerst ? `<section><span class="klein">Volgende kijkplek</span><b class="groot">${eerst.i + 1}. ${esc(eerst.naam)} · rond ${klok(eerst.tijd)}</b><p>${eerst.min > 0 ? `Over ${wachttijd(eerst.min * 60000)}.` : 'Nu ongeveer!'} ${vertrek(eerst, n)}</p>${eerst.adres ? `<p>${esc(eerst.adres)}</p>` : ''}${routeKnop(eerst)}</section>` : '');
+  zet('#bericht', L.berichtHtml(st, s, netFout ? `Jij hebt zelf geen verbinding (laatste gegevens: ${g.geleden(Date.now() - gelukt)}).` : ''));
+  const plekken = L.rekenPlekken(st, s.plekken);
+  zet('#balk', L.balkHtml(st, plekken));
+  zet('#volgende', L.volgendeHtml(st, plekken, routeKnop));
   zet('#cijfers', wacht ? '' : L.cijfersHtml(st));
   live?.teken(st, metingen);
-  zet('#lijsten', (plekken.length > 1 ? `<section><h2>Kijkplekken</h2>${plekken.map((q) => `<div class="plek"><b>${q.i + 1}. ${esc(q.naam)}</b> · ${q.geweest ? `geweest om ${klok(q.tijd)} ✓` : `rond <strong>${klok(q.tijd)}</strong>`}${q.adres ? `<p>${esc(q.adres)}</p>` : ''}${q.i && !q.geweest && q !== eerst ? `<p class="zacht">Vanaf plek ${q.i}: ${q.reis} min ${q.vervoer === 'fiets' ? 'fietsen' : 'lopen'}. Vertrek uiterlijk om ${klok(q.weg)}.</p>` : ''}${q.geweest || q === eerst ? '' : routeKnop(q, 'stil')}</div>`).join('')}</section>` : '')
-    + `<section>${L.tijdenHtml(st)}</section>`);
+  zet('#lijsten', `${L.plekkenHtml(plekken, routeKnop)}<section>${L.tijdenHtml(st)}</section>`);
 }
-function wachttijd(ms) { const m = Math.max(1, Math.ceil(ms / 60000)); return m < 90 ? `${m} min` : `${Math.floor(m / 60)} u ${m % 60} min`; }
-const vertrek = (q, n) => (q.weg == null ? '' : q.weg < n ? '<span class="haast">Ga nu, of sla deze plek over.</span>' : `Vertrek uiterlijk om <strong>${klok(q.weg)}</strong> (${q.reis} min ${q.vervoer === 'fiets' ? 'fietsen' : 'lopen'} vanaf plek ${q.i}).`);
-const routeKnop = (q, soort = '') => `<a class="k ${soort}" target="_blank" rel="noopener noreferrer" href="https://www.google.com/maps/dir/?api=1&amp;destination=${+q.lat},${+q.lon}&amp;travelmode=${q.vervoer === 'fiets' ? 'bicycling' : 'walking'}">Route hierheen</a>`;
-function balkHtml(st, totaal, plekken) {
-  const pct = (d) => Math.max(0, Math.min(100, d / totaal * 100)).toFixed(1), ongeveer = st.soort === 'live' || st.soort === 'wacht' ? '' : '± ';
-  return `<section><div class="balk" role="img" aria-label="${ongeveer}${km(st.d)} van ${km(totaal)} km"><span class="af" style="width:${pct(st.d)}%"></span>
-    ${plekken.filter((q) => q.naam !== 'Finish').map((q) => `<span class="punt ${q.geweest ? 'geweest' : ''}" style="left:${pct(q.d)}%">${q.i + 1}</span>`).join('')}
-    <span class="wie ${ongeveer ? 'onzeker' : ''}" style="left:${pct(st.d)}%">🏃</span></div><div class="onderbalk"><span>Start</span><span>${ongeveer}${km(st.d)} van ${km(totaal)} km</span><span>Finish</span></div></section>`;
-}
+const routeKnop = (q, soort) => `<a class="k ${soort}" target="_blank" rel="noopener noreferrer" href="${L.routeUrl(q)}">Route hierheen</a>`;
 
 if (!/^[0-9a-f]{48}$/.test(token)) klaar({ status: 'onbekend' });
 else {

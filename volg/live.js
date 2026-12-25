@@ -72,13 +72,73 @@ export function tijdenHtml(r) {
   }).join('')}</table><p class="zacht">Met ± is een verwachting: eerst volgens het streeftempo, onderweg steeds meer volgens het echte tempo.</p>`;
 }
 
-export function plekkenHtml(r, plekken) {
-  return '<h2>Kijkplekken</h2>' + plekken.map((q, i) => {
-    const t = g.doorkomst(q.d, r.reeks, r.start, r.streef), min = Math.round((t.t - r.nu) / 60000), weg = i ? t.t - (q.reis + 300) * 1000 : null, fiets = q.vervoer === 'fiets';
-    return `<div class="plek"><b>${i + 1}. ${esc(q.naam)}</b> · ${t.geweest ? 'geweest om' : 'rond'} <strong>${klok(t.t)}</strong>${t.geweest ? '' : min > 0 ? ` (over ${min} min)` : ' (nu ongeveer)'}<br>${esc(q.adres || '')}
-      ${i && !t.geweest ? `<p class="${weg < r.nu ? 'fout' : 'zacht'}">Vanaf plek ${i}: ${Math.max(1, Math.round(q.reis / 60))} min ${fiets ? 'fietsen' : 'lopen'}. ${weg < r.nu ? 'Ga nu, of sla deze plek over.' : `Vertrek uiterlijk om ${klok(weg)}.`}</p>` : ''}
-      ${t.geweest ? '' : `<button class="k" data-nav="https://www.google.com/maps/dir/?api=1&amp;destination=${+q.lat},${+q.lon}&amp;travelmode=${fiets ? 'bicycling' : 'walking'}">Route hierheen</button>`}</div>`;
-  }).join('');
+export function wachttijd(ms) { const m = Math.max(1, Math.ceil(ms / 60000)); return m < 90 ? `${m} min` : `${Math.floor(m / 60)} u ${m % 60} min`; }
+/** Korte regel over het contact, voor in de kop. */
+export function standTekst(r) {
+  const contact = r.laatst ? g.geleden(r.nu - r.laatst.t) : 'nog geen contact';
+  return r.soort === 'wacht' ? `Start om ${klok(r.start)} · over ${wachttijd(r.start - r.nu)}` : r.soort === 'live' ? `● Live · ${contact}`
+    : r.soort === 'schatting' ? `◌ Schatting · laatste contact ${contact}` : `◌ Niet live · ${r.laatst ? 'laatste contact ' : ''}${contact}`;
+}
+/** Wat er nu bijzonder is. geenNet: tekst als de kijker zelf geen verbinding heeft. */
+export function berichtHtml(r, { verborgen, accu }, geenNet) {
+  const b = [];
+  if (geenNet) b.push(`<p class="haast">${geenNet}</p>`);
+  if (r.soort === 'oud' && r.p) b.push('<p>Er is al lang geen contact. De plek en de tijden zijn onzeker.</p>');
+  if (verborgen) b.push('<p>De loper is bij een verborgen plek. De positie wordt daar niet gedeeld.</p>');
+  if (r.ernaast) b.push('<p>De loper is nu niet op het parcours. De afstand komt daarom van de gps.</p>');
+  if (accu != null && accu <= 15) b.push(`<p>🪫 De telefoon van de loper heeft nog ${accu}% accu.</p>`);
+  return b.length ? `<section>${b.join('')}</section>` : '';
+}
+
+/** Kijkplekken met de verwachte tijd en wanneer je moet vertrekken. */
+export const rekenPlekken = (r, plekken) => (plekken || []).map((q, i) => {
+  const t = g.doorkomst(q.d, r.reeks, r.start, r.streef);
+  return { ...q, i, tijd: t.t, geweest: t.geweest, min: Math.round((t.t - r.nu) / 60000), reis: i ? Math.max(1, Math.round(q.reis / 60)) : 0, weg: i ? t.t - (q.reis + 300) * 1000 : null };
+});
+const hoe = (q) => (q.vervoer === 'fiets' ? 'fietsen' : 'lopen');
+export const routeUrl = (q) => `https://www.google.com/maps/dir/?api=1&amp;destination=${+q.lat},${+q.lon}&amp;travelmode=${q.vervoer === 'fiets' ? 'bicycling' : 'walking'}`;
+/** Balk van start tot finish, met de loper en de kijkplekken. */
+export function balkHtml(r, plekken) {
+  if (!r.lengte) return '';
+  const pct = (d) => Math.max(0, Math.min(100, d / r.lengte * 100)).toFixed(1), x = r.soort === 'live' || r.soort === 'wacht' ? '' : '± ', tekst = `${x}${km(r.d)} van ${km(r.lengte)} km`;
+  return `<section><div class="balk" role="img" aria-label="${tekst}"><span class="af" style="width:${pct(r.d)}%"></span>
+    ${plekken.filter((q) => q.naam !== 'Finish').map((q) => `<span class="punt ${q.geweest ? 'geweest' : ''}" style="left:${pct(q.d)}%">${q.i + 1}</span>`).join('')}
+    <span class="wie ${x ? 'onzeker' : ''}" style="left:${pct(r.d)}%">🏃</span></div><div class="onderbalk"><span>Start</span><span>${tekst}</span><span>Finish</span></div></section>`;
+}
+/** knop(plek, soort) maakt de routeknop: op de webpagina een link, in de app een knop. */
+export function volgendeHtml(r, plekken, knop) {
+  const q = plekken.find((x) => !x.geweest); if (!q) return '';
+  const weg = q.weg == null ? '' : q.weg < r.nu ? '<span class="haast">Ga nu, of sla deze plek over.</span>' : `Vertrek uiterlijk om <strong>${klok(q.weg)}</strong> (${q.reis} min ${hoe(q)} vanaf plek ${q.i}).`;
+  return `<section class="volgende"><span class="klein">Volgende kijkplek</span><b class="groot">${q.i + 1}. ${esc(q.naam)} · rond ${klok(q.tijd)}</b><p>${q.min > 0 ? `Over ${wachttijd(q.min * 60000)}.` : 'Nu ongeveer!'} ${weg}</p>${q.adres ? `<p>${esc(q.adres)}</p>` : ''}${knop(q, '')}</section>`;
+}
+export function plekkenHtml(plekken, knop) {
+  if (plekken.length < 2) return '';
+  const eerst = plekken.find((q) => !q.geweest);
+  return `<section><h2>Kijkplekken</h2>${plekken.map((q) => `<div class="plek"><b>${q.i + 1}. ${esc(q.naam)}</b> · ${q.geweest ? `geweest om ${klok(q.tijd)} ✓` : `rond <strong>${klok(q.tijd)}</strong>`}${q.adres ? `<p>${esc(q.adres)}</p>` : ''}${q.i && !q.geweest && q !== eerst ? `<p class="zacht">Vanaf plek ${q.i}: ${q.reis} min ${hoe(q)}. Vertrek uiterlijk om ${klok(q.weg)}.</p>` : ''}${q.geweest || q === eerst ? '' : knop(q, 'stil')}</div>`).join('')}</section>`;
+}
+
+// ---------- na de finish ----------
+/** j: { op, start_op, tempo_s, lengte, verloop: [[tijd, meters], ...] }. Geeft eindtijd (s), cijfers en tussentijden. */
+export function uitslag(j) {
+  const op = Date.parse(j.op), start = Date.parse(j.start_op), lengte = j.lengte || 0, tijd = (op - start) / 1000, uit = { op, tijd, cijfers: '', tijden: '' };
+  if (!(tijd > 0) || !lengte) return uit;
+  uit.cijfers = `<div class="tegels"><div><span>Gemiddeld</span><b>${tempoTekst(tijd / lengte * 1000)}</b><small>per km</small></div><div><span>Afstand</span><b>${km(lengte)}</b><small>km</small></div></div>`;
+  // De gps-teller wijkt iets af van het parcours: op maat maken, zodat de finish klopt.
+  const v = (j.verloop || []).filter(([t, m]) => t < op && m > 0), tot = v.length ? v[v.length - 1][1] : 0;
+  if (tot < lengte * 0.8 || v.length < 10) return uit;
+  const f = Math.min(1, lengte / tot); let d = 0;
+  const reeks = [...v.map(([t, m]) => ({ t, d: d = Math.max(d, m * f) })).filter((q) => q.d < lengte), { t: op, d: lengte }];
+  uit.tijden = `<section><h2>Tussentijden</h2><table><tr><th>Punt</th><th class="r">Tijd</th><th class="r">Na de start</th></tr>${g.kmPunten(lengte).map((q) => { const t = q.naam === 'Finish' ? op : g.doorkomst(q.d, reeks, start, j.tempo_s).t; return `<tr class="${q.naam === 'Finish' ? 'fin' : ''}"><td>${esc(q.naam)}</td><td class="r">${klok(t)}</td><td class="r">${duur((t - start) / 1000)}</td></tr>`; }).join('')}</table></section>`;
+  return uit;
+}
+/** Confetti boven en onder de tekst, zodat alles leesbaar blijft. */
+export function confetti(el) {
+  const kleur = ['#E8590C', '#FFB27D', '#fff', '#7FC3A8'];
+  for (let i = 0; i < 46; i++) {
+    const x = document.createElement('i'); x.className = 'snipper'; x.setAttribute('aria-hidden', 'true');
+    x.style.cssText = `left:${2 + Math.random() * 94}%;${i % 3 ? 'top' : 'bottom'}:${10 + Math.random() * 66}px;background:${kleur[i % 4]};transform:rotate(${Math.random() * 180}deg);animation-delay:${Math.random() * 0.8}s`;
+    el.append(x);
+  }
 }
 
 /** Kaart met route, gelopen stuk en de loper. bron: { delen, p, plekken }. */

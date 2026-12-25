@@ -5,7 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <meta name="referrer" content="no-referrer">
-  <meta name="theme-color" content="#0B1F3A">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#2F5D50" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#1F4238" media="(prefers-color-scheme: dark)">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src blob:; child-src blob:; connect-src 'self' https://tiles.openfreemap.org https://ijjfyxqhvdodpxhrvntm.supabase.co">
   <title>Supporterskaart</title>
   <link rel="icon" type="image/png" href="../icons/icon-192.png">
@@ -15,13 +17,15 @@
   <script type="module" src="volg.js"></script>
 </head>
 <body>
-  <header><h1 id="titel">Supporterskaart</h1><p id="onder"></p></header>
+  <header><div><h1 id="titel">Supporterskaart</h1><p id="onder"></p><p id="stand" role="status">Even laden…</p></div></header>
   <main>
-    <div id="stand" role="status" aria-live="polite"><b>Even laden…</b></div>
+    <div id="bericht"></div>
+    <div id="balk"></div>
+    <div id="volgende"></div>
     <div id="cijfers"></div>
     <div id="kaartvak" hidden><div id="kaart"></div><button id="volgknop" type="button" hidden>Terug naar de loper</button></div>
     <div id="lijsten"></div>
   </main>
-  <footer>Kaart © OpenMapTiles, OpenStreetMap · Deze link is geheim: stuur hem niet door.</footer>
+  <footer id="voet">Kaart © OpenMapTiles, OpenStreetMap · Deze link is geheim: stuur hem niet door.</footer>
 </body>
 </html>

@@ -1,6 +1,7 @@
 // Kracht: lijst met oefeningen en per oefening een 3D-model dat je kunt draaien. De speler en modellen laden pas als je ze nodig hebt.
 import { OEFENINGEN, GROEPEN, SPIEREN } from './oefeningen.js';
-import { esc } from './util.js';
+import { KNIE, training, weekVan, doelTekst } from './krachttraining.js';
+import { esc, todayISO, fmtDate, addDays } from './util.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const SPIERKLEUR = 0xff5a4e;
@@ -8,6 +9,7 @@ const TEMPO = [[1, 'Normaal'], [0.5, 'Half'], [0.25, 'Kwart']];
 let groep = 'alles', zoek = '';
 let speler = null, canvas = null; // één speler voor alle oefeningen: telefoons geven maar een paar 3D-vensters
 let lijstY = null;                // waar je in de lijst was, voor als je teruggaat
+let vanaf = '';                   // 'ma' of 'do' als je vanuit een training komt
 let open = null;                  // { o, fout, fouteVorm, spier, klaar }
 
 const plat = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
@@ -15,7 +17,7 @@ const spierNaam = (n) => SPIEREN[n] || n;
 
 export function render(view, id) {
   const o = id && OEFENINGEN.find((x) => x.id === id);
-  if (o) toonOefening(view, o); else toonLijst(view);
+  if (o) toonOefening(view, o); else if (id === 'ma' || id === 'do') toonTraining(view, id); else toonLijst(view);
 }
 
 // Wegklikken zet de animatie stil, anders blijft hij op de achtergrond rekenen.
@@ -26,20 +28,55 @@ window.addEventListener('hashchange', () => {
 // ---------- lijst ----------
 function lijstHtml() {
   const term = plat(zoek.trim());
-  const past = OEFENINGEN.filter((o) => (groep === 'alles' || o.groep === groep)
+  const past = OEFENINGEN.filter((o) => (groep === 'alles' || (groep === 'knie' ? KNIE.has(o.id) : o.groep === groep))
     && (!term || plat([o.naam, o.met, ...o.spieren.map((s) => spierNaam(s[0]))].join(' ')).includes(term)));
   if (!past.length) return '<section class="card"><p class="empty">Geen oefening gevonden.</p></section>';
-  return Object.entries(GROEPEN).map(([k, naam]) => {
+  return (groep === 'knie' && !term ? knieHtml() : '') + Object.entries(GROEPEN).map(([k, naam]) => {
     const rij = past.filter((o) => o.groep === k);
     return rij.length ? `<section class="card"><div class="group-head"><h2>${naam}</h2><span class="muted">${rij.length}</span></div>
       <ul class="krlijst">${rij.map((o) => `<li><a href="#/kracht/${o.id}"><span><b>${esc(o.naam)}</b><small>${esc(spierNaam(o.spieren[0][0]))}${o.spieren[1] ? ', ' + esc(spierNaam(o.spieren[1][0]).toLowerCase()) : ''}</small></span><span class="krmet">${esc(o.met)}</span></a></li>`).join('')}</ul></section>` : '';
   }).join('');
 }
 
+function knieHtml() {
+  return `<section class="card"><h2>Advies voor je knieën</h2><ul class="kruitleg">
+    <li><b>Train ze twee keer per week.</b> Sterke bovenbenen, heupen en kuiten vangen meer op bij het lopen. Reken op zes tot twaalf weken voor je verschil merkt.</li>
+    <li><b>Kijk naar je knie.</b> Laat hem in de richting van je tenen wijzen en niet naar binnen vallen.</li>
+    <li><b>Begin klein.</b> Eerst minder diep en zonder gewicht, daarna dieper en pas dan zwaarder.</li>
+    <li><b>Pas op met bijtellen.</b> Verhoog niet in dezelfde week je kilometers en je gewicht op beenoefeningen.</li>
+    <li><b>Loop met kortere passen.</b> Ongeveer 5% meer passen per minuut op hetzelfde tempo geeft minder druk op je knie.</li>
+    <li><b>Licht gevoel mag.</b> Hoogstens 3 op een schaal van 10, en de volgende ochtend weer weg. Is het erger, neem dan minder gewicht of diepte.</li></ul>
+    <p class="note-warn">Ga naar je huisarts of fysiotherapeut als je knie dik wordt, op slot schiet of erdoorheen zakt, als je er niet op kunt staan, of als de pijn na twee weken rustiger aan doen blijft. Dit is algemeen advies.</p></section>`;
+}
+
+// ---------- training ----------
+function toonTraining(view, dag) {
+  const start = weekVan(dag, todayISO()), t = training(dag, start), geen = t.week.soort === 'geen';
+  vanaf = dag;
+  const code = { gewoon: 'good', geen: 'bad' }[t.week.soort] || 'warn';
+  view.innerHTML = `<a class="link back" href="#/kracht">← Krachtoefeningen</a><h1>${t.naam}: ${t.titel.toLowerCase()}</h1>
+    <p class="lead">${fmtDate(addDays(start, dag === 'ma' ? 0 : 3))}${geen ? '' : ` · ongeveer ${t.minuten} minuten`}</p>
+    <section class="card"><span class="pill pill-${code}">${t.week.titel}</span><p>${t.week.tekst}</p>${geen ? '' : `<p class="muted">${t.start}</p>`}</section>
+    ${geen ? '' : t.delen.map(([naam, lijst]) => `<section class="card"><h2>${naam}</h2><ul class="krlijst">${lijst.map((x) => {
+      const o = OEFENINGEN.find((y) => y.id === x.id);
+      return `<li><a href="#/kracht/${o.id}"><span><b>${esc(o.naam)}</b><small>${esc(o.met)} · rust ${x.rust >= 120 ? x.rust / 60 + ' min' : x.rust + ' sec'}</small></span><span class="krdoel">${doelTekst(x)}</span></a></li>`;
+    }).join('')}</ul></section>`).join('') + (t.knie ? `<p class="hint">${t.knie}</p>` : '')}`;
+  view.querySelectorAll('.krlijst').forEach((l) => l.addEventListener('click', (e) => { if (e.target.closest('a')) lijstY = window.scrollY; }));
+  window.scrollTo(0, lijstY || 0);
+  lijstY = null;
+}
+const trainingKnop = (dag) => {
+  const t = training(dag, weekVan(dag, todayISO()));
+  return `<a class="card cardlink" href="#/kracht/${dag}"><h2>${t.naam}</h2><p class="muted">${t.titel}<br>${t.week.soort === 'geen' ? 'Deze week niet' : `±${t.minuten} min`} →</p></a>`;
+};
+
 function toonLijst(view) {
-  view.innerHTML = `<a class="link back" href="#/trainingen">← Trainingen</a><h1>Krachtoefeningen</h1>
+  vanaf = '';
+  view.innerHTML = `<a class="link back" href="#/trainingen">← Trainingen</a><h1>Kracht</h1>
+    <div class="krdagen">${trainingKnop('ma')}${trainingKnop('do')}</div>
+    <h2>Alle oefeningen</h2>
     <label class="field"><span>Zoeken</span><input id="krZoek" type="text" enterkeyhint="search" autocomplete="off" placeholder="Bijvoorbeeld kuiten of dumbbell" value="${esc(zoek)}"></label>
-    <div class="chips" role="group" aria-label="Groep">${[['alles', 'Alles'], ...Object.entries(GROEPEN)].map(([k, l]) => `<button class="chip" type="button" data-groep="${k}" aria-pressed="${groep === k}">${l}</button>`).join('')}</div>
+    <div class="chips" role="group" aria-label="Groep">${[['alles', 'Alles'], ['knie', 'Knieën'], ...Object.entries(GROEPEN)].map(([k, l]) => `<button class="chip" type="button" data-groep="${k}" aria-pressed="${groep === k}">${l}</button>`).join('')}</div>
     <div id="krLijst">${lijstHtml()}</div>`;
   $('#krLijst', view).addEventListener('click', (e) => { if (e.target.closest('a')) lijstY = window.scrollY; });
   if (lijstY !== null) { window.scrollTo(0, lijstY); lijstY = null; }
@@ -57,8 +94,10 @@ function toonOefening(view, o) {
   // Bij synchroniseren wordt het scherm opnieuw getekend: laat een lopende oefening dan staan.
   if (open && open.o === o && $('#krDoek', view)) return;
   open = { o, fout: null, fouteVorm: true, spier: 0, klaar: false };
-  view.innerHTML = `<a class="link back" href="#/kracht">← Oefeningen</a><h1>${esc(o.naam)}</h1>
-    <p class="lead">${esc(GROEPEN[o.groep])} · ${esc(o.met)}</p>
+  const inTraining = vanaf && training(vanaf, weekVan(vanaf, todayISO())).delen.flatMap((d) => d[1]).find((x) => x.id === o.id);
+  const doel = inTraining ? doelTekst(inTraining) : '';
+  view.innerHTML = `<a class="link back" href="#/kracht${vanaf ? '/' + vanaf : ''}">← ${vanaf ? 'Training' : 'Oefeningen'}</a><h1>${esc(o.naam)}</h1>
+    <p class="lead">${doel ? `<b>${doel}</b> · ` : ''}${esc(GROEPEN[o.groep])} · ${esc(o.met)}</p>
     <section class="card krspeler">
       <div class="krdoek" id="krDoek"><p class="krmelding" id="krMelding" role="status">Oefening laden…</p></div>
       <div class="krvorm" id="krVorm" hidden>

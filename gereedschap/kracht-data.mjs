@@ -38,4 +38,6 @@ for (const f of nodig) {
 }
 copyFileSync(join(process.argv[2], 'LICENSE'), join(doel, 'LICENSE.txt'));
 writeFileSync(join(doel, 'BRON.txt'), 'Oefeningen, model en speler: https://github.com/cihataykas/talktofit-3d-exercises (MIT, zie LICENSE.txt)\nFitnessapparaten: https://github.com/devteamdrew/gym3d (MIT, zie equipment/gym3d-LICENSE.txt)\n3D-weergave: three.js (MIT)\n');
+// Lijst voor 'offline bewaren' in de app.
+writeFileSync(join(doel, 'bestanden.json'), JSON.stringify({ bytes: totaal, bestanden: [...nodig].filter((f) => !f.endsWith('.txt')).sort() }));
 console.log(`${OEFENINGEN.length} oefeningen, ${nodig.size} bestanden, ${(totaal / 1e6).toFixed(1)} MB`);

@@ -1,5 +1,7 @@
 // Zorgt dat de app ook zonder internet opent.
-const CACHE = 'marathontracker-v17';
+const CACHE = 'marathontracker-v18';
+// 3D-bestanden van de krachtoefeningen: blijven staan bij een update. Verhoog het nummer (ook in js/kracht.js) als bestaande bestanden veranderen.
+const KRACHT = 'marathontracker-kracht-1';
 const SHARED = 'gedeeld';
 const ASSETS = [
   './', './index.html', './styles.css', './config.js', './manifest.webmanifest',
@@ -15,7 +17,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== SHARED).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('marathontracker-') && k !== CACHE && k !== KRACHT).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -41,6 +43,18 @@ self.addEventListener('fetch', (e) => {
   }
   if (req.method !== 'GET') return;
   if (url.origin !== self.location.origin) return;
+  const pad = url.href.slice(self.registration.scope.length);
+  if (pad === 'js/kracht-speler.js' || (pad.startsWith('kracht/') && !pad.endsWith('bestanden.json'))) {
+    e.respondWith((async () => {
+      const kast = await caches.open(KRACHT);
+      const al = await kast.match(req);
+      if (al) return al;
+      const res = await fetch(req);
+      if (res.ok) await kast.put(req, res.clone()).catch(() => { /* opslag vol */ });
+      return res;
+    })());
+    return;
+  }
 
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);

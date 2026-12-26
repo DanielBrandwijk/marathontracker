@@ -49,6 +49,57 @@ function knieHtml() {
     <p class="note-warn">Ga naar je huisarts of fysiotherapeut als je knie dik wordt, op slot schiet of erdoorheen zakt, als je er niet op kunt staan, of als de pijn na twee weken rustiger aan doen blijft. Dit is algemeen advies.</p></section>`;
 }
 
+// ---------- offline bewaren ----------
+const KAST = 'marathontracker-kracht-1'; // zelfde naam als in sw.js
+let bezig = false;
+
+async function ontbrekend() {
+  const lijst = await (await fetch('kracht/bestanden.json')).json();
+  const kast = await caches.open(KAST);
+  const heb = new Set((await kast.keys()).map((r) => r.url));
+  const alle = ['js/kracht-speler.js', ...lijst.bestanden.map((f) => 'kracht/' + f)].map((f) => new URL(f, document.baseURI).href);
+  return { alle, over: alle.filter((u) => !heb.has(u)), kast, mb: Math.round(lijst.bytes / 1e6) };
+}
+
+async function offlineKaart(view) {
+  const vak = $('#krOffline', view);
+  if (!vak || bezig || !('caches' in window) || !navigator.serviceWorker) return;
+  let s;
+  try { s = await ontbrekend(); } catch (e) { vak.innerHTML = ''; return; } // zonder internet valt er niets op te halen
+  if (!vak.isConnected || bezig) return;
+  if (!s.over.length) { vak.innerHTML = '<p class="muted">✓ Alle oefeningen staan op dit apparaat en werken zonder internet.</p>'; return; }
+  const deel = s.over.length < s.alle.length;
+  vak.innerHTML = `<section class="card"><h2>Zonder internet gebruiken</h2><p class="muted">${deel ? `Nog ${s.over.length} van de ${s.alle.length} bestanden te bewaren.` : `Bewaart alle oefeningen op dit apparaat, ongeveer ${s.mb} MB. Doe dit het liefst op wifi.`}</p>
+    <button type="button" class="btn btn-secondary">${deel ? 'De rest bewaren' : 'Alles bewaren'}</button></section>`;
+  $('button', vak).addEventListener('click', () => bewaar(view, s));
+}
+
+async function bewaar(view, { alle, over, kast }) {
+  if (bezig) return;
+  bezig = true;
+  const zeg = (html) => { const v = document.getElementById('krOffline'); if (v) v.innerHTML = html; };
+  let klaar = alle.length - over.length, fout = '';
+  const rij = [...over];
+  const toon = () => zeg(`<section class="card"><h2>Bewaren…</h2><div class="track" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(klaar / alle.length * 100)}" aria-label="Oefeningen bewaren"><div class="fill fill-good" style="width:${klaar / alle.length * 100}%"></div></div><p class="muted">${klaar} van ${alle.length} bestanden. Laat de app open.</p></section>`);
+  toon();
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  await Promise.all([1, 2, 3, 4].map(async () => {
+    while (rij.length && !fout) {
+      const u = rij.shift();
+      try {
+        const r = await fetch(u);
+        if (!r.ok) throw new Error(r.status);
+        await kast.put(u, r);
+        klaar++;
+        toon();
+      } catch (e) { fout = e.name === 'QuotaExceededError' ? 'Er is te weinig ruimte op dit apparaat.' : 'De verbinding viel weg. Wat al bewaard is, blijft staan.'; }
+    }
+  }));
+  bezig = false;
+  await offlineKaart(document);
+  if (fout) { const v = document.getElementById('krOffline'); if (v) v.insertAdjacentHTML('afterbegin', `<p class="note-warn" role="alert">${fout}</p>`); }
+}
+
 // ---------- training ----------
 function toonTraining(view, dag) {
   const start = weekVan(dag, todayISO()), t = training(dag, start), geen = t.week.soort === 'geen';
@@ -74,12 +125,14 @@ function toonLijst(view) {
   vanaf = '';
   view.innerHTML = `<a class="link back" href="#/trainingen">← Trainingen</a><h1>Kracht</h1>
     <div class="krdagen">${trainingKnop('ma')}${trainingKnop('do')}</div>
+    <div id="krOffline"></div>
     <h2>Alle oefeningen</h2>
     <label class="field"><span>Zoeken</span><input id="krZoek" type="text" enterkeyhint="search" autocomplete="off" placeholder="Bijvoorbeeld kuiten of dumbbell" value="${esc(zoek)}"></label>
     <div class="chips" role="group" aria-label="Groep">${[['alles', 'Alles'], ['knie', 'Knieën'], ...Object.entries(GROEPEN)].map(([k, l]) => `<button class="chip" type="button" data-groep="${k}" aria-pressed="${groep === k}">${l}</button>`).join('')}</div>
     <div id="krLijst">${lijstHtml()}</div>`;
   $('#krLijst', view).addEventListener('click', (e) => { if (e.target.closest('a')) lijstY = window.scrollY; });
   if (lijstY !== null) { window.scrollTo(0, lijstY); lijstY = null; }
+  offlineKaart(view);
   const ververs = () => { $('#krLijst', view).innerHTML = lijstHtml(); };
   $('#krZoek', view).addEventListener('input', (e) => { zoek = e.target.value; ververs(); });
   view.querySelectorAll('[data-groep]').forEach((b) => b.addEventListener('click', () => {
@@ -189,7 +242,7 @@ async function laad(view, deze) {
   } catch (e) {
     if (open !== deze) return;
     console.error(e);
-    melding.innerHTML = `Het 3D-voorbeeld laadt niet. ${navigator.onLine ? 'Probeer het opnieuw.' : 'Je bent offline en hebt deze oefening nog niet eerder bekeken.'}<br><button type="button" class="btn btn-secondary btn-small">Opnieuw</button>`;
+    melding.innerHTML = `Het 3D-voorbeeld laadt niet. ${navigator.onLine ? 'Probeer het opnieuw.' : 'Je bent offline en deze oefening is nog niet bewaard op dit apparaat.'}<br><button type="button" class="btn btn-secondary btn-small">Opnieuw</button>`;
     $('button', melding).addEventListener('click', () => { melding.textContent = 'Oefening laden…'; laad(view, deze); });
   }
 }

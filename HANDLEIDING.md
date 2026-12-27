@@ -122,6 +122,8 @@ Je vindt dit onder *Voortgang*. De app haalt de meetpunten van je lopen vanzelf 
 - Bij twijfel kies je zelf de loop. Een bestand dat al is ingelezen, telt niet dubbel.
 - De meetpunten staan alleen op het toestel zelf.
 - Bij elke loop zie je een controle: ontbrekende hartslag, korte uitschieters, stops en de afstand op de loopband. Wat niet klopt telt niet mee. Er wordt niets ingevuld.
+- **Hartslagdrift** vergelijkt de eerste en de tweede helft van rustige lopen vanaf 60 minuten. De eerste 10 minuten en stops tellen niet mee. Lopen met een sterk wisselend of te snel tempo vallen af, met uitleg. Wat rustig is, stel je zelf in.
+- De temperatuur kun je bij een loop zelf invullen, als mogelijke verklaring.
 
 **Voortgang**
 - Grafieken van je kilometers per week, je langste loop per week en je tempo-ontwikkeling.

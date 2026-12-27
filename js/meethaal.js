@@ -3,12 +3,13 @@ import * as store from './store.js';
 import * as sync from './sync.js';
 import * as opslag from './loopopslag.js';
 import { koppel, teltMee } from './koppelfit.js';
-import { controle, kort, uitStreams } from './meting.js';
+import { uitStreams } from './meting.js';
+import { meet } from './drift.js';
 
 const KEY = 'marathontracker.loopanalyse';
 const WACHT = 20 * 60 * 1000;
-const meta = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
-const zetMeta = (m) => { try { localStorage.setItem(KEY, JSON.stringify({ ...meta(), ...m })); } catch (e) { /* vol */ } };
+export const meta = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) { return {}; } };
+export const zetMeta = (m) => { try { localStorage.setItem(KEY, JSON.stringify({ ...meta(), ...m })); } catch (e) { /* vol */ } };
 
 export const kan = () => sync.loggedIn();
 export const staat = { bezig: false, klaar: 0, van: 0, fout: '' };
@@ -53,7 +54,7 @@ export async function haal({ nu = false, toon = () => {} } = {}) {
         const m = uitStreams(a, ext, d.streams);
         if (!m) niets[a.id] = 1;
         // Is er intussen een Garmin-bestand ingelezen, dan gaat dat voor.
-        else if (!(await opslag.alles()).some((x) => x.actId === a.id)) { await opslag.bewaar({ ...m, controle: kort(controle(m.punten, m.pauzes)) }, a.id); nieuw++; }
+        else if (!(await opslag.alles()).some((x) => x.actId === a.id)) { await opslag.bewaar({ ...m, controle: meet(m.punten, m.pauzes) }, a.id); nieuw++; }
       }
       staat.klaar++; toon();
     }

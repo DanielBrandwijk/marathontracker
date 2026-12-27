@@ -3,9 +3,11 @@ import * as store from './store.js';
 import * as opslag from './loopopslag.js';
 import { uitpakken, leesFit } from './fit.js';
 import { koppel, teltMee } from './koppelfit.js';
-import { controle, kort, schaal, VERSIE } from './meting.js';
+import { schaal, VERSIE } from './meting.js';
+import { meet, oordeel, verloop, GRENS, INLOPEN } from './drift.js';
+import * as charts from './charts.js';
 import * as meethaal from './meethaal.js';
-import { fmtDate, fmtKm, fmtDur, esc } from './util.js';
+import { fmtDate, fmtKm, fmtDur, fmtPace, fromISO, mondayOf, addDays, MAANDEN, parseNum, esc } from './util.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 let ui = null;
@@ -17,7 +19,7 @@ const lopen = () => store.all('act').filter(teltMee).sort((a, b) => (b.date + (b
 const loopTekst = (a) => `${fmtDate(a.date)}${a.time ? ' ' + a.time : ''} · ${fmtKm(a.distanceKm, 2)} km${a.indoor ? ' · loopband' : ''}`;
 const fitTekst = (f) => `${fmtDate(f.date)} ${f.time} · ${fmtKm(f.afstandM / 1000, 2)} km${f.binnen ? ' · loopband' : ''}`;
 
-export const linkHtml = () => '<a class="card cardlink" href="#/loopanalyse"><h2>Loopanalyse</h2><p class="muted">Meetpunten van je lopen ophalen en controleren →</p></a>';
+export const linkHtml = () => '<a class="card cardlink" href="#/loopanalyse"><h2>Loopanalyse</h2><p class="muted">Hartslagdrift en controle van je metingen →</p></a>';
 
 const LABEL = {
   gekoppeld: ['good', 'Gekoppeld'], kies: ['warn', 'Kies zelf'], al: ['good', 'Al ingelezen'], dubbel: ['warn', 'Dubbel gekozen'],
@@ -65,14 +67,14 @@ const isFit = (x) => x.bron !== 'icu';
 /** Bewaart een bestand bij een loop; het vervangt de meetpunten van Intervals.icu. */
 async function leg(fit, actId) {
   const weg = (await opslag.alles()).filter((x) => x.actId === actId && x.id !== fit.id).map((x) => x.id);
-  await opslag.bewaar({ ...fit, bron: 'fit', controle: kort(controle(fit.punten, fit.pauzes)) }, actId, weg);
+  await opslag.bewaar({ ...fit, bron: 'fit', controle: meet(fit.punten, fit.pauzes) }, actId, weg);
 }
 /** Eerder ingelezen lopen krijgen de controle alsnog. */
 async function metControle(x) {
   if (x.controle && x.controle.v === VERSIE) return x;
   const p = await opslag.punten(x.id);
   if (!p) return x;
-  const nieuw = { ...x, controle: kort(controle(p, x.pauzes)) };
+  const nieuw = { ...x, controle: meet(p, x.pauzes) };
   await opslag.werkBij(nieuw);
   return nieuw;
 }
@@ -103,15 +105,106 @@ export function bevindingen(a, x) {
   }
   return uit;
 }
-/** Kaart op de trainingspagina. */
+// ---------- hartslagdrift ----------
+const grens = () => meethaal.meta().grens || GRENS;
+const temps = () => meethaal.meta().temps || {};
+const pct = (v) => (Math.abs(v) < 0.05 ? '0' : (v > 0 ? '+' : '−') + fmtKm(Math.abs(v), 1)) + '%';
+const getal2 = (v) => v.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const velOordeel = (a, x) => oordeel(a, x.controle, schaal(a, x).f, grens());
+const klim = (a, x) => (a.indoor || x.binnen ? null : a.ascent ?? x.stijging ?? null);
+
+function driftHtml(a, x) {
+  const o = velOordeel(a, x);
+  if (o.code === 'kort') return '';
+  if (!o.kan) return `<section class="card"><h2>Hartslagdrift</h2><p>Deze loop telt niet mee.</p><p class="muted">${esc(o.reden)}</p></section>`;
+  const m = x.controle.maten, f = schaal(a, x).f, [h1, h2] = m.helften, band = a.indoor || x.binnen, zelf = temps()[a.id], hoogte = klim(a, x);
+  const zin = o.drift >= 1 ? 'Je hartslag was in de tweede helft hoger voor hetzelfde tempo.' : o.drift <= -1 ? 'Je hartslag was in de tweede helft lager voor hetzelfde tempo.' : 'Je hartslag bleef in beide helften ongeveer gelijk voor hetzelfde tempo.';
+  const rij = (t, w) => `<tr><td>${t}</td><td class="num">${w(h1)}</td><td class="num">${w(h2)}</td></tr>`;
+  return `<section class="card"><div class="card-head"><h2>Hartslagdrift</h2><strong class="driftgetal">${pct(o.drift)}</strong></div>
+    <p>${zin} Eén loop zegt weinig, kijk vooral naar de <a class="link" href="#/loopanalyse">trend</a>.</p>
+    <figure class="driftfig"><figcaption>Meters per hartslag</figcaption><div class="chart" id="drLoop"></div><p class="muted small">Horizontaal: minuten. De eerste 10 minuten (grijs) en stops tellen niet mee.</p></figure>
+    <div class="tbl-wrap"><table><thead><tr><th></th><th class="num">1e helft</th><th class="num">2e helft</th></tr></thead><tbody>
+      ${rij('Tempo per km', (h) => fmtPace(1000 / (h.v * f)))}${rij('Hartslag', (h) => fmtKm(h.hs, 0))}${band || h1.stijging == null ? '' : rij('Klimmeters', (h) => h.stijging + ' m')}</tbody></table></div>
+    <h3>Mogelijke verklaring</h3>
+    ${band ? '' : `<p class="muted">Klimmeters in totaal: ${hoogte == null ? 'onbekend' : Math.round(hoogte) + ' m'}. Meer klimmen in één helft verandert de uitkomst.</p>`}
+    <label class="field"><span>Temperatuur in °C</span><input type="text" inputmode="decimal" id="drTemp" value="${zelf != null ? String(zelf).replace('.', ',') : m.temp != null ? m.temp : ''}" placeholder="Onbekend"></label>
+    <p class="muted small">${zelf == null && m.temp != null ? 'Dit komt van je horloge. Dat meet om je pols vaak te warm. ' : ''}Bij warm weer loopt je hartslag vaak meer op.</p></section>`;
+}
+async function tekenLoop(a, x) {
+  const el = document.getElementById('drLoop');
+  if (!el) return;
+  const m = x.controle.maten, f = schaal(a, x).f, p = await opslag.punten(x.id);
+  if (!p || !el.isConnected) return;
+  const v = verloop(p, x.pauzes, f);
+  el.innerHTML = charts.driftLoop({
+    width: el.clientWidth, grijs: INLOPEN / 60, wissel: m.wissel / 60, helften: m.helften.map((h) => h.v * f / (h.hs / 60)), fmtY: getal2, label: 'Meters per hartslag tijdens de loop',
+    items: v.map((b) => ({ van: b.van / 60, tot: Math.min(b.tot, m.duur + 120) / 60, value: b.slag, tip: `Minuut ${b.van / 60}–${b.tot / 60}: ${getal2(b.slag)} m per slag, tempo ${fmtPace(b.tempo)}, hartslag ${Math.round(b.hs)}` }))
+  });
+}
+function trendData(alle, opAct) {
+  const mee = [], niet = [];
+  for (const a of alle) {
+    const x = opAct.get(a.id);
+    if (!x || !x.controle) continue;
+    const o = velOordeel(a, x);
+    if (o.kan) mee.push({ a, x, drift: o.drift, tempo: o.tempo, band: !!(a.indoor || x.binnen) }); else if (o.code !== 'kort') niet.push({ a, reden: o.reden });
+  }
+  return { mee, niet };
+}
+const gemiddeld = (l) => l.reduce((s, v) => s + v, 0) / l.length;
+function trendHtml({ mee, niet }) {
+  const buiten = mee.filter((r) => !r.band), band = mee.filter((r) => r.band), weken = new Set(buiten.map((r) => mondayOf(r.a.date))).size;
+  const rij = (r) => { const t = temps()[r.a.id] ?? r.x.controle.maten.temp, h = klim(r.a, r.x); return `<tr><td><a class="link" href="#/training/${encodeURIComponent(r.a.id)}">${esc(fmtDate(r.a.date, { weekday: false }))}</a>${r.band ? '<br><small>loopband</small>' : ''}</td><td class="num">${pct(r.drift)}</td><td class="num">${fmtPace(r.tempo)}</td><td class="num">${h == null ? '–' : Math.round(h) + ' m'}</td><td class="num">${t == null ? '–' : fmtKm(t, 0) + '°'}</td></tr>`; };
+  const opties = [];
+  for (let s = 330; s <= 420; s += 10) opties.push(s);
+  if (!opties.includes(grens())) opties.push(grens());
+  return `<section class="card"><h2>Hartslagdrift</h2>
+    <p class="muted">Hoeveel meer hartslagen de tweede helft kost bij hetzelfde tempo. Alleen rustige lopen vanaf 60 minuten tellen mee. Lager is stabieler.</p>
+    ${mee.length ? `<div class="chart-legend"><span><i class="sw sw-rond"></i>Buiten</span>${band.length ? '<span><i class="sw sw-open"></i>Loopband</span>' : ''}</div><div class="chart" id="drTrend"></div>
+      <p class="muted small">Elk punt is een loop. De lijn volgt het gemiddelde per week.</p>
+      <p>${weken < 4 ? 'Er zijn nog te weinig weken met rustige buitenlopen om een trend te zien.' : trendZin(buiten)}</p>
+      <details class="table"><summary>Bekijk de getallen (${mee.length})</summary><div class="tbl-wrap"><table><thead><tr><th>Loop</th><th class="num">Drift</th><th class="num">Tempo</th><th class="num">Klim</th><th class="num">Temp.</th></tr></thead><tbody>${mee.map(rij).join('')}</tbody></table></div></details>`
+    : '<p class="empty">Er zijn nog geen lopen die meetellen.</p>'}
+    ${niet.length ? `<details class="table"><summary>Niet meegeteld (${niet.length})</summary><ul class="fitlijst">${niet.map((r) => `<li><a class="fitrij" href="#/training/${encodeURIComponent(r.a.id)}"><b>${esc(loopTekst(r.a))}</b><small class="muted">${esc(r.reden)}</small></a></li>`).join('')}</ul></details>` : ''}
+    <label class="field"><span>Rustig is dit tempo of langzamer</span><select id="drGrens">${opties.sort((p, q) => p - q).map((s) => `<option value="${s}" ${s === grens() ? 'selected' : ''}>${fmtPace(s)} per km</option>`).join('')}</select></label></section>`;
+}
+/** Vergelijkt de laatste 4 weken met de tijd ervoor, zonder er een oorzaak aan te geven. */
+function trendZin(buiten) {
+  const laatst = buiten[0].a.date, vanaf = addDays(mondayOf(laatst), -21), nu = buiten.filter((r) => r.a.date >= vanaf), eerder = buiten.filter((r) => r.a.date < vanaf);
+  if (nu.length < 3 || eerder.length < 3) return 'Er zijn nog te weinig rustige buitenlopen om twee perioden te vergelijken.';
+  return `Gemiddeld ${pct(gemiddeld(nu.map((r) => r.drift)))} in de laatste 4 weken (${nu.length} lopen) en ${pct(gemiddeld(eerder.map((r) => r.drift)))} daarvoor (${eerder.length} lopen). Warmte, wind en vermoeidheid tellen ook mee.`;
+}
+function tekenTrend({ mee }) {
+  const el = document.getElementById('drTrend');
+  if (!el) return;
+  const data = mee.map((r) => r.a.date).sort(), items = [];
+  for (let w = mondayOf(data[0]); w <= data[data.length - 1]; w = addDays(w, 7)) {
+    const l = mee.filter((r) => mondayOf(r.a.date) === w).reverse(), d = fromISO(w);
+    items.push({ label: d.getDate() + ' ' + MAANDEN[d.getMonth()], buiten: l.filter((r) => !r.band).map((r) => r.drift), band: l.filter((r) => r.band).map((r) => r.drift),
+      tip: l.length ? l.map((r) => `${fmtDate(r.a.date)}: ${pct(r.drift)}${r.band ? ' (loopband)' : ''}`).join(', ') : `Week van ${d.getDate()} ${MAANDEN[d.getMonth()]}: geen loop die meetelt` });
+  }
+  el.innerHTML = charts.driftWeken({ width: el.clientWidth, slot: 30, items, fmtY: (v) => fmtKm(v, 1) + '%', label: 'Hartslagdrift per week' });
+  const s = el.querySelector('.chart-scroll'); if (s) s.scrollLeft = s.scrollWidth;
+}
+
+/** Kaarten op de trainingspagina. */
 export async function bijTraining(el, a, nogHier) {
   if (!el || !teltMee(a)) return;
   let x;
   try { x = (await opslag.alles()).find((y) => y.actId === a.id); if (x) x = await metControle(x); } catch (e) { return; }
   if (!x || !x.controle || !nogHier() || !el.isConnected) return;
-  el.innerHTML = `<section class="card"><h2>Controle van de meting</h2><p class="muted small">Meetpunten uit ${isFit(x) ? 'je Garmin-bestand' : 'Intervals.icu'}.</p>
+  el.innerHTML = `${driftHtml(a, x)}<section class="card"><h2>Controle van de meting</h2><p class="muted small">Meetpunten uit ${isFit(x) ? 'je Garmin-bestand' : 'Intervals.icu'}.</p>
     <ul class="fitlijst">${bevindingen(a, x).map((b) => `<li><div class="fitkop"><b>${b.kop}</b>${b.code === 'warn' ? '<span class="pill pill-warn">Let op</span>' : ''}</div><p class="muted">${esc(b.tekst)}</p></li>`).join('')}</ul>
     ${isFit(x) ? '<p><button class="btn btn-ghost" type="button" data-los>Garmin-bestand loskoppelen</button></p>' : ''}</section>`;
+  tekenLoop(a, x).catch(() => {});
+  const tp = $('#drTemp', el);
+  if (tp) tp.addEventListener('change', () => {
+    const leeg = !tp.value.trim(), v = parseNum(tp.value);
+    if (!leeg && (v == null || v < -20 || v > 45)) { ui.toast('Vul een temperatuur in tussen −20 en 45'); return; }
+    const t = { ...temps() };
+    if (leeg) delete t[a.id]; else t[a.id] = v;
+    meethaal.zetMeta({ temps: t }); ui.toast('Opgeslagen');
+  });
   const k = $('[data-los]', el);
   if (k) k.addEventListener('click', async () => {
     if (!confirm('Dit bestand loskoppelen? Je loop zelf blijft staan.')) return;
@@ -144,7 +237,9 @@ export async function render(view, nogHier) {
   if (!nogHier()) return;
   const alle = lopen(), opAct = new Map(bewaard.map((x) => [x.actId, x])), met = alle.filter((a) => opAct.has(a.id)), zonder = alle.filter((a) => !opAct.has(a.id));
   const uitFit = met.filter((a) => isFit(opAct.get(a.id))).length;
+  const trend = trendData(alle, opAct);
   view.innerHTML = `${terug}
+    ${met.length ? trendHtml(trend) : ''}
     <section class="card"><h2>Automatisch ophalen</h2><div id="fitHaal" aria-live="polite">${haalHtml()}</div></section>
     <section class="card"><h2>Garmin-bestand inlezen</h2>
       <p>Dit hoeft alleen voor lopen die niet vanzelf binnenkomen. Kies één of meer bestanden uit Garmin Connect. Een zip mag ook. Een bestand gaat voor op Intervals.icu.</p>
@@ -162,7 +257,10 @@ export async function render(view, nogHier) {
     return `<li><a class="fitrij" href="#/training/${encodeURIComponent(a.id)}"><span class="fitkop"><b>${esc(loopTekst(a))}</b><span class="pill pill-${let_op ? 'warn' : 'good'}">${let_op ? 'Let op' : 'Goed'}</span></span><small class="muted">${esc(b.map((y) => y.kort).filter(Boolean).join(' · ') || 'niets bijzonders')}</small></a></li>`;
   }).join('')}</ul></details>` : ''}
       ${zonder.length ? `<details class="table"><summary>Zonder meetpunten (${zonder.length})</summary><ul class="fitlijst">${zonder.map((a) => `<li>${esc(loopTekst(a))}</li>`).join('')}</ul></details>` : ''}</section>`;
+  tekenTrend(trend);
   const opnieuw = () => ui.rerender();
+  const gr = $('#drGrens', view);
+  if (gr) gr.addEventListener('change', () => { meethaal.zetMeta({ grens: Number(gr.value) }); gr.blur(); opnieuw(); });
   const mislukt = (e) => ui.toast('Opslaan is niet gelukt' + (e && e.name === 'QuotaExceededError' ? ': de opslag is vol' : ''));
   $('#fitHaal', view).addEventListener('click', (e) => { if (e.target.closest('[data-haal]')) meethaal.haal({ nu: true, toon: toonOphalen }).then((n) => ui.toast(n ? `${keer(n, 'loop', 'lopen')} opgehaald` : meethaal.staat.fout ? 'Ophalen is niet gelukt' : 'Geen nieuwe meetpunten')); });
   $('#fitFiles', view).addEventListener('change', (e) => { const l = [...e.target.files]; e.target.blur(); if (l.length) lees(l); });

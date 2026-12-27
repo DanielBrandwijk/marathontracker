@@ -116,3 +116,54 @@ export function line({ width, height = 200, items, goal = null, fmtY = (v) => v,
     `<text x="${W - M.r}" y="${y(goal) - 6}" text-anchor="end" class="goal-label">doel ${fmtY(goal)}</text>`;
   return frame(W, H, grid + goalLine + hits(items, slot, ih) + `<path d="${d}" class="m-line"/>` + pts + xLabels(items, slot, H, iw), axis, label);
 }
+
+function asGrens(vals, met = []) {
+  const all = [...vals, ...met];
+  let mn = Math.min(...all), mx = Math.max(...all);
+  if (mx - mn < 1e-9) { mn -= 1; mx += 1; }
+  const { step } = nice((mx - mn) * 1.2, 4);
+  return { step, lo: Math.floor((mn - (mx - mn) * 0.05) / step) * step, hi: Math.ceil((mx + (mx - mn) * 0.05) / step) * step };
+}
+function yAs({ lo, hi, step }, y, W, fmt) {
+  let grid = '', axis = '';
+  for (let v = lo; v <= hi + 1e-9; v += step) {
+    const r = Math.round(v * 1000) / 1000;
+    grid += `<line x1="${M.l}" x2="${W - M.r}" y1="${y(v)}" y2="${y(v)}" class="${r === 0 ? 'base' : 'grid'}"/>`;
+    axis += `<text x="${M.l - 6}" y="${y(v) + 4}" text-anchor="end">${fmt(r)}</text>`;
+  }
+  return { grid, axis };
+}
+
+// Trend per week: een punt per loop en een lijn door het weekgemiddelde. Rond = buiten, open vierkant = loopband.
+export function driftWeken({ width, height = 220, items, fmtY, label = '', slot: minSlot = 0 }) {
+  const vals = items.flatMap((d) => [...d.buiten, ...d.band]);
+  if (!vals.length) return '';
+  const W = widthFor(width, items.length, minSlot), H = height, iw = W - M.l - M.r, ih = H - M.t - M.b, g = asGrens(vals, [0]);
+  const y = (v) => M.t + ih - ((v - g.lo) / (g.hi - g.lo)) * ih, { grid, axis } = yAs(g, y, W, fmtY);
+  const slot = iw / items.length, cx = (i) => M.l + i * slot + slot / 2;
+  const lijn = (k) => items.map((d, i) => (d[k].length ? [cx(i), y(d[k].reduce((s, v) => s + v, 0) / d[k].length)] : null)).filter(Boolean)
+    .map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join('');
+  let pts = '';
+  items.forEach((d, i) => {
+    d.band.forEach((v) => { pts += `<rect x="${(cx(i) - 4).toFixed(1)}" y="${(y(v) - 4).toFixed(1)}" width="8" height="8" class="m-open"/>`; });
+    d.buiten.forEach((v) => { pts += `<circle cx="${cx(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="4.5" class="m-pt"/>`; });
+  });
+  return frame(W, H, grid + hits(items, slot, ih) + `<path d="${lijn('band')}" class="m-line m-streep"/><path d="${lijn('buiten')}" class="m-line"/>` + pts + xLabels(items, slot, H, iw), axis, label);
+}
+
+// Eén loop: meters per hartslag per blokje, met het gemiddelde van beide helften. grijs = deel dat niet meetelt (minuten).
+export function driftLoop({ width, height = 220, items, grijs, wissel, helften, fmtY, label = '' }) {
+  const g = asGrens(items.filter((d) => d.van >= grijs).map((d) => d.value), helften), W = widthFor(width, 0, 0), H = height, iw = W - M.l - M.r, ih = H - M.t - M.b;
+  const eind = Math.max(...items.map((d) => d.tot)), x = (m) => M.l + (m / eind) * iw;
+  const y = (v) => M.t + ih - ((Math.max(g.lo, Math.min(g.hi, v)) - g.lo) / (g.hi - g.lo)) * ih, { grid, axis } = yAs(g, y, W, fmtY);
+  const stap = eind > 150 ? 30 : eind > 75 ? 20 : 10;
+  let lab = '', hit = '', d = '', vorig = null;
+  for (let m = 0; m <= eind; m += stap) lab += `<text x="${x(m).toFixed(1)}" y="${H - 8}" text-anchor="middle" class="ax">${m}</text>`;
+  items.forEach((it) => {
+    d += (vorig != null && it.van - vorig < 0.01 ? 'L' : 'M') + x((it.van + it.tot) / 2).toFixed(1) + ',' + y(it.value).toFixed(1); vorig = it.tot;
+    hit += `<rect x="${x(it.van).toFixed(1)}" y="${M.t}" width="${(x(it.tot) - x(it.van)).toFixed(1)}" height="${ih}" class="hit" data-tip="${esc(it.tip)}"/>`;
+  });
+  const gem = (v, a, b, t) => `<line x1="${x(a).toFixed(1)}" x2="${x(b).toFixed(1)}" y1="${y(v)}" y2="${y(v)}" class="m-goal"/><text x="${((x(a) + x(b)) / 2).toFixed(1)}" y="${M.t - 4}" text-anchor="middle" class="goal-label">${t} ${fmtY(v)}</text>`;
+  return frame(W, H, `<rect x="${M.l}" y="${M.t}" width="${(x(grijs) - M.l).toFixed(1)}" height="${ih}" class="m-grijs"/>` + grid + hit + `<path d="${d}" class="m-line"/>`
+    + gem(helften[0], grijs, wissel, '1e helft') + gem(helften[1], wissel, eind, '2e helft') + `<line x1="${x(wissel).toFixed(1)}" x2="${x(wissel).toFixed(1)}" y1="${M.t}" y2="${M.t + ih}" class="base"/>` + lab, axis, label);
+}

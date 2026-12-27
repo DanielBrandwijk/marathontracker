@@ -1,4 +1,4 @@
-// Detailpagina van één training: grafieken, kilometers, zones en hartslagdrift (gegevens uit Intervals.icu).
+// Detailpagina van één training: grafieken, kilometers en zones (gegevens uit Intervals.icu). De hartslagdrift staat in loopanalyse.js.
 import * as store from './store.js';
 import * as sync from './sync.js';
 import { fmtDate, fmtDur, fmtPace, fmtKm, esc } from './util.js';
@@ -57,22 +57,6 @@ export function zoneTimes(s) {
   }
   const sum = tot.reduce((a, b) => a + b, 0);
   return sum ? tot.map((t, i) => ({ ...ZONES[i], sec: t, share: t / sum })) : null;
-}
-// Hartslagdrift: tempo per hartslag in de eerste helft tegenover de tweede helft (eerste 10 min telt niet mee).
-export function decoupling(s) {
-  if (!valid(s) || !s.hr) return null;
-  const { time, distance, hr } = s;
-  const end = time[time.length - 1];
-  if (end < 45 * 60) return null;
-  const start = Math.min(600, end * 0.15), mid = (start + end) / 2;
-  const half = (a, b) => {
-    let i = time.findIndex((t) => t >= a); let j = time.findIndex((t) => t >= b); if (j < 0) j = time.length - 1;
-    let hs = 0, hn = 0; for (let k = i; k <= j; k++) if (hr[k] > 40) { hs += hr[k]; hn++; }
-    const sp = (distance[j] - distance[i]) / (time[j] - time[i]);
-    return hn && sp > 0 ? sp / (hs / hn) : null;
-  };
-  const a = half(start, mid), b = half(mid, end);
-  return a && b ? ((a - b) / a) * 100 : null;
 }
 
 // ---- grafiek ----
@@ -146,17 +130,8 @@ export function bodyHtml(a, d) {
   const s = cal.s;
   const sp = splits(s);
   const zt = zoneTimes(s);
-  const dc = decoupling(s);
   let html = '';
   const isEasy = isEasyRun(a);
-  if (dc != null) {
-    const code = dc < 5 ? 'good' : dc < 8 ? 'warn' : 'bad';
-    const txt = dc < 5 ? 'Je hartslag bleef stabiel bij hetzelfde tempo: je duurvermogen is goed.'
-      : dc < 8 ? 'Je hartslag liep in de tweede helft wat op. Meer rustige kilometers maken dit kleiner; let ook op drinken.'
-      : 'Je hartslag liep flink op in de tweede helft. Mogelijk te snel gestart, te warm of te weinig gedronken.';
-    html += `<section class="card"><div class="card-head"><h2>Hartslagdrift</h2><span class="pill pill-${code}">${fmtKm(dc, 1)}%</span></div>
-      <p>${txt}</p><p class="muted small">Vergelijkt tempo per hartslag in de eerste en tweede helft. Onder 5% is goed${isEasy ? '' : '; bij intervallen zegt dit minder'}.</p></section>`;
-  }
   const hrC = chart(s, 'hr', { label: 'Hartslag (bpm)', fmt: (v) => Math.round(v), band: EASY_HR, color: 'var(--bad)' });
   const pc = s.speed ? { ...s, pace: s.speed.map((v) => (v > 0.8 ? 1000 / v : null)) } : s;
   const paceC = chart(pc, 'pace', { label: 'Tempo (min/km)', fmt: (v) => fmtPace(v), invert: true, color: 'var(--done)' });

@@ -1,7 +1,6 @@
 import * as store from './store.js';
 import * as sync from './sync.js';
 import * as plan from './plan.js';
-import { predict } from './predict.js';
 import * as charts from './charts.js';
 import * as body from './body.js';
 import * as bereikt from './bereikt.js';
@@ -24,17 +23,19 @@ import * as loopanalyse from './loopanalyse.js';
 import { zoekTests } from './test.js';
 import * as kracht from './kracht.js';
 import { dagVan } from './krachttraining.js';
-import { prognose } from './prognose.js';
+import { prognose, trainingsZin } from './prognose.js';
+import * as uitleg from './uitleg.js';
+import { delen } from './vergelijk.js';
+import * as backup from './loopbackup.js';
 import { parseGarmin, buildImport, TYPES } from './garmin.js';
 import {
   todayISO, addDays, fromISO, daysBetween, mondayOf, fmtDate, fmtDateLong, fmtNL, fmtDur, fmtPace, fmtKm,
-  esc, uid, downloadFile, toCSV, parseNum, MAANDEN
+  esc, uid, downloadFile, toCSV, parseNum, MAANDEN, vouw, openVakken
 } from './util.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const view = $('#view');
 const OWNER_DEFAULT = 'Daniël Brandwijk';
-const FEEL = ['', 'Zwaar', 'Matig', 'Oké', 'Goed', 'Top'];
 const CAT = { run: 'Hardlopen', gym: 'Sportschool', other: 'Overig' };
 const MARA = 42.195;
 
@@ -74,7 +75,8 @@ function weekRange(start) {
 }
 const shortDate = (s) => { const d = fromISO(s); return d.getDate() + ' ' + MAANDEN[d.getMonth()]; };
 const badge = (ev) => `<span class="badge b-${ev.code}">${ev.icon ? `<span aria-hidden="true">${ev.icon}</span>` : ''}${esc(ev.label)}</span>`;
-function ratioCode(r, finished) { if (!finished) return r >= 1 ? 'good' : 'now'; return r >= 0.9 ? 'good' : r >= 0.7 ? 'warn' : 'bad'; }
+/** over: er is te veel gelopen, dan is de balk oranje. */
+function ratioCode(r, finished, over = false) { if (over) return 'warn'; if (!finished) return r >= 1 ? 'good' : 'now'; return r >= 0.9 ? 'good' : r >= 0.7 ? 'warn' : 'bad'; }
 function meter(label, done, tgt, unit, code) {
   const pct = tgt > 0 ? Math.min(100, (done / tgt) * 100) : (done > 0 ? 100 : 0);
   return `<div class="meter"><div class="meter-top"><span>${label}</span><span class="meter-val"><strong>${typeof done === 'number' && unit === 'km' ? fmtKm(done) : done}</strong> / ${unit === 'km' ? fmtKm(tgt) : tgt} ${unit}</span></div>` +
@@ -102,27 +104,54 @@ function closeSheet(fromPop) {
   sheetOpen = false;
   if (!fromPop && history.state && history.state.sheet) history.back();
 }
+// Onthoud welke uitklapvakken open staan, ook als de pagina opnieuw wordt opgebouwd.
+view.addEventListener('toggle', (e) => {
+  const k = e.target.dataset && e.target.dataset.vouw;
+  if (!k) return;
+  if (e.target.open) { openVakken.add(k); openVakken.delete('dicht-' + k); } else { openVakken.delete(k); openVakken.add('dicht-' + k); }
+}, true);
 window.addEventListener('popstate', () => { if (sheetOpen) closeSheet(true); });
 $('#sheetWrap').addEventListener('click', (e) => {
   if (e.target.id === 'sheetWrap' || e.target.closest('[data-close]')) closeSheet();
 });
 
 // ---------- router ----------
-let current = '';
-const routes = { '': renderHome, trainingen: renderActs, schema: renderSchema, voortgang: renderProgress, lichaam: renderBody, training: (id) => { const v = location.hash; detail.render(view, decodeURIComponent(id || ''), () => location.hash === v); }, routes: () => { const v = location.hash; routekaart.render(view, plan.PLAN_START, () => location.hash === v && !!document.getElementById('rtKaart')); }, wedstrijd: (sub) => wedstrijd.render(view, sub), kracht: (sub) => kracht.render(view, sub), migraine: () => migraine.render(view), loopanalyse: () => loopanalyse.render(view, () => current === 'loopanalyse'), bereikt: () => { location.replace('#/voortgang'); }, meer: renderMore };
+let current = '', getoond = null, vers = true; // vers: je komt net op deze pagina (geen verversing); getoond: het adres dat nu op het scherm staat
+const NAAM = { '': 'Overzicht', trainingen: 'Trainingen', schema: 'Schema', voortgang: 'Voortgang', lichaam: 'Lichaam', meer: 'Meer', training: 'Training', routes: 'Routes', wedstrijd: 'Wedstrijdplan', kracht: 'Kracht', migraine: 'Migraine', loopanalyse: 'Loopanalyse', schoenen: 'Schoenen' };
+const naamVan = (hash) => hash.replace(/^#\/?/, '').split('/')[0];
+const routes = { '': renderHome, trainingen: renderActs, schema: renderSchema, voortgang: renderProgress, lichaam: renderBody, training: (id) => { const v = location.hash; detail.render(view, decodeURIComponent(id || ''), () => location.hash === v); }, routes: () => { const v = location.hash; routekaart.render(view, plan.PLAN_START, () => location.hash === v && !!document.getElementById('rtKaart')); }, wedstrijd: (sub) => wedstrijd.render(view, sub), kracht: (sub) => kracht.render(view, sub), migraine: () => migraine.render(view), loopanalyse: () => loopanalyse.render(view, () => current === 'loopanalyse'), schoenen: () => { view.innerHTML = '<a class="link back" href="#/trainingen">← Trainingen</a><h1>Schoenen</h1>' + schoenen.cardHtml(); }, bereikt: () => { location.replace('#/voortgang'); }, meer: renderMore };
 function renderBody(sub) { body.render(view, sub); }
 function route() {
   const [name, sub] = location.hash.replace(/^#\/?/, '').split('/');
-  const changed = name !== current;
+  const nieuw = location.hash !== getoond;
+  // Onthoud per pagina waar je vandaan kwam, dan brengt de knop terug je daar weer heen (op dezelfde plek).
+  const terug = nieuw && !!history.state && !history.state.sheet; // deze pagina was al eerder open
+  if (nieuw && !history.state) history.replaceState({ van: getoond }, '');
+  getoond = location.hash; vers = nieuw;
   current = routes[name] ? name : '';
   (routes[current])(sub);
+  terugKnop();
   document.querySelectorAll('.tabbar a').forEach((a) => {
-    const on = a.dataset.tab === ({ training: 'trainingen', routes: 'trainingen', kracht: 'trainingen', wedstrijd: 'schema', migraine: 'lichaam', loopanalyse: 'voortgang' }[current] || current);
+    const on = a.dataset.tab === ({ training: 'trainingen', routes: 'trainingen', kracht: 'trainingen', schoenen: 'trainingen', wedstrijd: 'schema', migraine: 'lichaam', loopanalyse: 'voortgang' }[current] || current);
     a.classList.toggle('active', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
-  if (changed && !sub) window.scrollTo(0, 0);
+  if (terug && plek.has(getoond)) window.scrollTo(0, plek.get(getoond));
+  else if (nieuw && !(sub && ['voortgang', 'lichaam', 'meer'].includes(current))) window.scrollTo(0, 0);
 }
+// Hoe ver was je op elke pagina naar beneden? Voor de knop terug.
+const plek = new Map();
+window.addEventListener('scroll', () => { if (location.hash === getoond) plek.set(getoond, window.scrollY); }, { passive: true });
+/** "← Trainingen" wordt "← Loopanalyse" als je daarvandaan kwam. */
+function terugKnop() {
+  const van = history.state && history.state.van, b = view.querySelector('a.back');
+  if (b && van != null && NAAM[naamVan(van)] && naamVan(van) !== current) b.textContent = '← ' + NAAM[naamVan(van)];
+}
+view.addEventListener('click', (e) => {
+  const b = e.target.closest('a.back'), van = history.state && history.state.van;
+  if (!b || van == null || !NAAM[naamVan(van)] || naamVan(van) === current) return;
+  e.preventDefault(); history.back();
+});
 window.addEventListener('hashchange', route);
 function safeRerender() {
   const ae = document.activeElement;
@@ -162,15 +191,15 @@ function todayPlan(today, all) {
   return { ...lang, t: (dow === 6 && lang.d === 'Za/zo' ? 'Vandaag of morgen: ' : dow === 6 && lang.d === 'Zo' ? 'Rust, morgen: ' : '') + lang.t };
 }
 function todayCardHtml(today, all) {
-  const p = todayPlan(today, all);
+  const p = todayPlan(today, all), rood = (check.warning(today) || {}).level === 'bad';
   const doneToday = all.filter((a) => a.date === today);
   return `<section class="card today">
     <div class="today-head"><h2>Vandaag</h2><span class="muted">${esc(fmtDate(today))}</span></div>
-    ${p ? `<p class="today-plan${p.race ? ' week-race' : ''}">${esc(p.t)}</p>${p.hr ? `<p class="today-hr">${esc(p.hr)}</p>` : ''}` : '<p class="muted">Geen schema voor vandaag.</p>'}
+    ${rood ? '<p class="today-plan">Vandaag geen training</p>' : p ? `<p class="today-plan${p.race ? ' week-race' : ''}">${esc(p.t)}</p>${p.hr ? `<p class="today-hr">${esc(p.hr)}</p>` : ''}` : '<p class="muted">Geen schema voor vandaag.</p>'}
     ${coach.cardHtml(p)}
-    ${p && /sportschool|kracht/i.test(p.t) && !/geen kracht/i.test(p.t) && (check.warning() || {}).level !== 'bad' ? `<p><a class="btn btn-secondary" href="#/kracht/${dagVan(p.t)}">Bekijk je krachttraining</a></p>` : ''}
-    ${doneToday.length ? `<h3>Gedaan</h3>${actList(doneToday)}` : `<button class="btn btn-accent btn-big" data-act="add">${ICON.plus}Gedaan? Vul in hoe het ging</button>`}
-    ${check.feelInlineHtml()}
+    ${p && /sportschool|kracht/i.test(p.t) && !/geen kracht/i.test(p.t) && !rood ? `<p><a class="btn btn-secondary" href="#/kracht/${dagVan(p.t)}">Bekijk je krachttraining</a></p>` : ''}
+    ${doneToday.length ? `<h3>Gedaan</h3>${actList(doneToday)}` : ''}
+    ${check.dagHtml(today)}
   </section>`;
 }
 
@@ -186,8 +215,8 @@ function weekCardHtml(w, all, today) {
   return `<section class="card">
     <div class="card-head"><div><h2>Deze week</h2><div class="muted">Week ${idx} van ${weeks.length}${w.fase ? ' · ' + esc(w.fase) : ''} · ${weekRange(w.start)}</div></div>${badge(ev)}</div>
     ${w.focus ? `<p class="focus">${esc(w.focus)}</p>` : ''}
-    ${meter('Kilometers', st.km, t, 'km', ratioCode(t ? st.km / t : 1, fin))}
-    ${meter('Lange loop', st.longest, w.lang, 'km', ratioCode(w.lang ? st.longest / w.lang : 1, fin))}
+    ${meter('Kilometers', st.km, t, 'km', ratioCode(t ? st.km / t : 1, fin, ev.over && ev.over.ratio > 1.15))}
+    ${meter('Lange loop', st.longest, w.lang, 'km', ratioCode(w.lang ? st.longest / w.lang : 1, fin, ev.over && ev.over.lang > 0))}
     ${meter('Sportschool', st.gymDays, w.gym, 'keer', ratioCode(w.gym ? st.gymDays / w.gym : 1, fin))}
     ${check.easyLineHtml(list)}
     <details class="table"><summary>Hele week bekijken</summary>${daysHtml(days)}</details>
@@ -211,17 +240,21 @@ function daysHtml(days) {
   return `<ul class="days">${days.map((r) => `<li><span class="d${r.done ? ' ok' : ''}">${r.d}</span><span${r.race ? ' class="week-race"' : ''}>${esc(r.t)}${r.hr ? `<small>${esc(r.hr)}</small>` : ''}</span></li>`).join('')}</ul>`;
 }
 
+/** Alleen een test of wedstrijd krijgt een oordeel. Een trainingsloop zegt te weinig. */
+function predBadge(x, diff) {
+  if (diff <= 0) return badge({ code: 'good', icon: '✓', label: fmtDur(-diff) + ' onder doel' });
+  return x.voluit ? badge({ code: diff <= 600 ? 'warn' : 'bad', icon: '!', label: fmtDur(diff) + ' boven doel' }) : badge({ code: 'future', icon: '', label: 'Uit een training' });
+}
 function predCardHtml(all, today) {
   const p = prognose(all, today);
   if (!p.best) return `<section class="card"><h2>Prognose marathon</h2><p class="muted">Nog geen loop van 10 km of langer.</p></section>`;
   const g = goalSec();
   const show = p.recent || p.best;
   const diff = show.t - g;
-  const code = diff <= 0 ? 'good' : diff <= 600 ? 'warn' : 'bad';
-  const label = diff <= 0 ? `${fmtDur(-diff)} onder doel` : `${fmtDur(diff)} boven doel`;
   return `<a class="card cardlink" href="#/voortgang/voorspelling">
-    <div class="card-head"><h2>Prognose marathon</h2>${badge({ code, icon: diff <= 0 ? '✓' : '!', label })}</div>
+    <div class="card-head"><h2>Prognose marathon</h2>${predBadge(show, diff)}</div>
     <div class="pred-row"><div class="pred-big">${fmtDur(show.t)}</div><div class="pred-goal">Doel <strong>${fmtDur(g)}</strong><br><span class="muted">${p.recent ? 'beste van de laatste 6 weken' : 'beste ooit'}</span></div></div>
+    ${show.voluit ? '' : `<p class="muted">${esc(trainingsZin(today))}</p>`}
   </a>`;
 }
 
@@ -248,49 +281,54 @@ function renderHome() {
 // ---------- Trainingen ----------
 function actList(list) {
   if (!list.length) return '<p class="empty">Nog geen trainingen.</p>';
+  const alle = acts();
+  // Losse stukken van één training krijgen "deel 1 van 3".
+  const deel = (a) => { const d = a.category === 'run' ? delen(a, alle) : []; return d.length > 1 ? `deel ${d.findIndex((x) => x.id === a.id) + 1} van ${d.length}` : ''; };
   return `<ul class="acts">${list.map((a) => {
     const pace = a.distanceKm && a.durationSec ? fmtPace(a.durationSec / a.distanceKm) + '/km' : '';
     const num = a.distanceKm
       ? `<strong>${fmtKm(a.distanceKm, 2)} km</strong><small>${fmtDur(a.durationSec)}${pace ? ' · ' + pace : ''}</small>`
       : `<strong>${a.durationSec ? Math.round(a.durationSec / 60) + ' min' : '–'}</strong><small>${a.avgHr ? 'hartslag ' + Math.round(a.avgHr) : ''}</small>`;
-    const sub = [fmtDate(a.date) + (a.time ? ' ' + a.time : ''), a.category === 'run' && a.avgHr && check.hrOk(a) == null ? '♥ ' + Math.round(a.avgHr) : '', a.feel ? FEEL[a.feel] : '']
+    const sub = [fmtDate(a.date) + (a.time ? ' ' + a.time : ''), a.indoor ? 'loopband' : '', deel(a), a.category === 'run' && a.avgHr && check.hrOk(a) == null ? '♥ ' + Math.round(a.avgHr) : '']
       .filter(Boolean).join(' · ');
     return `<li><button class="act" data-act="edit-act" data-id="${esc(a.id)}">
       <span class="act-ico cat-${a.category}" aria-hidden="true">${ICON[a.category] || ICON.other}</span>
-      <span class="act-main"><span class="act-title">${esc(a.type)}${a.indoor ? ' (loopband)' : ''}</span><span class="act-sub">${esc(sub)}${sub && check.hrOk(a) != null ? ' · ' : ''}${check.hrChip(a)}</span></span>
+      <span class="act-main"><span class="act-title">${esc(a.type)}</span><span class="act-sub">${esc(sub)} ${check.hrChip(a)}</span></span>
       <span class="act-num">${num}</span></button></li>`;
   }).join('')}</ul>`;
 }
 
 let actFilter = 'all';
+const WEKEN = 6; // zoveel weken staan er meteen; de rest komt met "Toon oudere trainingen"
+let actWeken = WEKEN;
 function renderActs() {
-  const all = acts().filter((a) => actFilter === 'all' || a.category === actFilter);
+  const alles = acts(), all = alles.filter((a) => actFilter === 'all' || a.category === actFilter);
   const groups = new Map();
   for (const a of all) {
-    const d = fromISO(a.date); d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
-    const k = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const k = mondayOf(a.date);
     if (!groups.has(k)) groups.set(k, []);
     groups.get(k).push(a);
   }
   const chip = (v, l) => `<button class="chip" data-act="filter" data-v="${v}" aria-pressed="${actFilter === v}">${l}</button>`;
-  let html = `<h1>Trainingen</h1><div class="chips" role="group" aria-label="Filter">${chip('all', 'Alles')}${chip('run', 'Hardlopen')}${chip('gym', 'Sportschool')}${chip('other', 'Overig')}</div>`;
-  if (actFilter === 'all' || actFilter === 'run') html += `<p><a class="btn btn-secondary" href="#/routes">Al mijn routes op de kaart</a></p>` + schoenen.cardHtml();
-  if (actFilter === 'all' || actFilter === 'gym') html += '<p><a class="btn btn-secondary" href="#/kracht">Krachttraining en oefeningen</a></p>';
-  if (!groups.size) html += '<section class="card"><p class="empty">Nog geen trainingen. Voeg er een toe of importeer uit Garmin.</p></section>';
-  for (const [k, list] of groups) {
+  let html = `<h1>Trainingen</h1>
+    <div class="chips" role="group" aria-label="Filter">${chip('all', 'Alles')}${chip('run', 'Hardlopen')}${chip('gym', 'Sportschool')}${alles.some((a) => a.category === 'other') ? chip('other', 'Overig') : ''}</div>
+    <p class="snel"><a class="link" href="#/routes">Routes op de kaart</a><a class="link" href="#/kracht">Kracht</a><a class="link" href="#/schoenen">Schoenen</a></p>${schoenen.meldingHtml()}`;
+  if (!groups.size) html += '<section class="card"><p class="empty">Nog geen trainingen.</p></section>';
+  for (const [k, list] of [...groups].slice(0, actWeken)) {
     const st = plan.stats(list);
     const bits = [];
     if (st.km) bits.push(fmtKm(st.km) + ' km');
     if (st.gymDays) bits.push(st.gymDays + '× sportschool');
     html += `<section class="card"><div class="group-head"><h2>Week van ${shortDate(k)}</h2><span class="muted">${bits.join(' · ')}</span></div>${actList(list)}</section>`;
   }
+  if (groups.size > actWeken) html += `<p class="meerweken"><button class="btn btn-secondary" type="button" data-act="meer-weken">Toon oudere weken (${groups.size - actWeken})</button></p>`;
   html += `<button class="btn btn-accent fab" data-act="add" aria-label="Training toevoegen">${ICON.plus}Toevoegen</button>`;
   view.innerHTML = html;
 }
 
 function openActForm(id) {
   const src = id ? store.get(id) : null;
-  const a = src || { date: todayISO(), category: 'run', type: 'Rustige duurloop', distanceKm: null, durationSec: null, avgHr: null, feel: null, note: '' };
+  const a = src || { date: todayISO(), category: 'run', type: 'Rustige duurloop', distanceKm: null, durationSec: null, avgHr: null, note: '' };
   const d = a.durationSec || 0;
   const h = Math.floor(d / 3600), m = Math.floor((d % 3600) / 60), s = Math.round(d % 60);
   openSheet(`<h2>${src ? 'Training aanpassen' : 'Training toevoegen'}</h2>
@@ -307,8 +345,6 @@ function openActForm(id) {
     <div class="calc muted" id="calc" aria-live="polite"></div>
     ${schoenen.selectHtml(a)}
     <label class="field"><span>Gemiddelde hartslag (optioneel)</span><input name="hr" inputmode="numeric" autocomplete="off" value="${a.avgHr != null ? Math.round(a.avgHr) : ''}" placeholder="bijv. 140"></label>
-    <fieldset class="field"><legend>Gevoel</legend><div class="feel">${[1, 2, 3, 4, 5].map((n) =>
-      `<label><input type="radio" name="feel" value="${n}" ${a.feel == n ? 'checked' : ''}><span><b>${n}</b><small>${FEEL[n]}</small></span></label>`).join('')}</div></fieldset>
     <label class="field"><span>Notitie</span><textarea name="note" rows="3">${esc(a.note || '')}</textarea></label>
     ${a.source === 'garmin' ? '<p class="hint">Geïmporteerd uit Garmin. Je kunt alles aanpassen; bij een volgende import wordt deze training niet dubbel toegevoegd.</p>' : ''}
     <p class="form-error" id="formErr" hidden></p>
@@ -338,13 +374,6 @@ function openActForm(id) {
     fillTypes();
     f.addEventListener('change', (e) => { if (e.target.name === 'category') fillTypes(); });
     f.addEventListener('input', calc);
-    // Gevoel nog een keer aantikken = leegmaken
-    sh.querySelectorAll('.feel input').forEach((r) => r.addEventListener('click', () => {
-      if (r.dataset.was === '1') { r.checked = false; r.dataset.was = ''; }
-      else { sh.querySelectorAll('.feel input').forEach((x) => { x.dataset.was = ''; }); r.dataset.was = '1'; }
-    }));
-    sh.querySelectorAll('.feel input:checked').forEach((r) => { r.dataset.was = '1'; });
-
     f.addEventListener('submit', (e) => {
       e.preventDefault();
       const err = (msg) => { const p = $('#formErr', sh); p.textContent = msg; p.hidden = false; p.scrollIntoView({ block: 'center' }); };
@@ -356,11 +385,10 @@ function openActForm(id) {
       if (cat === 'run' && !(km > 0)) return err('Vul de afstand in.');
       if (!(t > 0)) return err('Vul de tijd in.');
       if (hr != null && (hr < 40 || hr > 230)) return err('De hartslag lijkt niet te kloppen.');
-      const feel = E.feel.value ? Number(E.feel.value) : null;
       store.put({
         ...(src || {}), id: src ? src.id : uid(), kind: 'act', date: E.date.value, time: src ? src.time || '' : '',
         category: cat, type: E.type.value, distanceKm: km, durationSec: Math.round(t), avgHr: hr,
-        feel, note: E.note.value.trim(), source: src ? src.source : 'handmatig',
+        note: E.note.value.trim(), source: src ? src.source : 'handmatig',
         shoeId: E.shoeId && cat === 'run' ? E.shoeId.value || null : (src ? src.shoeId || null : null)
       });
       closeSheet(); toast('Opgeslagen'); route();
@@ -411,7 +439,7 @@ function openImport() {
         store.putMany(r.add.map((x) => ({
           id: uid(), kind: 'act', date: x.date, time: x.time, category: x.category, type: x.type,
           distanceKm: x.distanceKm, durationSec: x.durationSec, avgHr: x.avgHr, maxHr: x.maxHr, ascent: x.ascent,
-          indoor: x.indoor, feel: null, note: '', source: 'garmin', garminKey: x.garminKey, garminType: x.garminType
+          indoor: x.indoor, note: '', source: 'garmin', garminKey: x.garminKey, garminType: x.garminType
         })));
         closeSheet(); toast(`${r.add.length} trainingen geïmporteerd`); route();
       });
@@ -428,33 +456,25 @@ function openImport() {
 
 // ---------- Schema ----------
 const openWeeks = new Set();
-function renderSchema() {
-  const today = todayISO(), all = acts(), weeks = plan.weeks();
-  let html = `<h1>Schema</h1>
-    <p class="lead">${weeks.length} weken tot en met Rotterdam. Tik op een week voor de dagen, je trainingen en om de week aan te passen.</p>
-    <div class="legend">${badge({ code: 'good', icon: '✓', label: 'Op koers' })}${badge({ code: 'warn', icon: '!', label: 'Bijna' })}${badge({ code: 'bad', icon: '✕', label: 'Achter' })}${badge({ code: 'pause', icon: '–', label: 'Ziek / gemist' })}</div>`;
-  html += aanpassen.cardHtml(today) || aanpassen.undoHtml();
-  if (today <= plan.ROTTERDAM.date) html += '<a class="card cardlink" href="#/wedstrijd"><h2>Wedstrijdplan</h2><p class="muted">Tussentijden, gels, plan B en een polsbandje om te printen →</p></a>';
-  weeks.forEach((w, i) => {
-    const list = plan.actsInWeek(all, w.start);
-    const st = plan.stats(list);
-    const ev = plan.evaluate(w, st, today);
-    const t = plan.target(w);
-    const fin = today > plan.weekEnd(w);
-    const race = plan.raceIn(w);
-    const isOpen = openWeeks.has(w.id) || (ev.code === 'now' && !openWeeks.has('closed-' + w.id));
-    const show = ev.code !== 'future' && ev.code !== 'pause';
-    html += `<article class="card week st-${ev.code}" id="${w.id}">
+function weekHtml(w, i, all, today) {
+  const list = plan.actsInWeek(all, w.start), st = plan.stats(list), ev = plan.evaluate(w, st, today), t = plan.target(w);
+  const fin = today > plan.weekEnd(w), race = plan.raceIn(w);
+  const isOpen = openWeeks.has(w.id) || (ev.code === 'now' && !openWeeks.has('closed-' + w.id));
+  const show = ev.code !== 'future' && ev.code !== 'pause';
+  const gemist = aanpassen.testZin(w, all, today);
+  return `<article class="card week st-${ev.code}" id="${w.id}">
       <button class="week-head" data-act="toggle-week" data-id="${w.id}" aria-expanded="${isOpen}">
         <span><strong>Week ${i + 1}</strong> <span class="muted">${w.fase ? esc(w.fase) + ' · ' : ''}${weekRange(w.start)}</span>${race ? `<span class="week-race">${esc(race.name)} · ${race.short}</span>` : ''}</span>${badge(ev)}
       </button>
-      <p class="focus">${esc(w.focus || '')}</p>
+      ${w.focus ? `<p class="focus">${esc(w.focus)}</p>` : ''}
       ${show
-        ? meter('Kilometers', st.km, t, 'km', ratioCode(t ? st.km / t : 1, fin)) +
-          meter(race ? 'Wedstrijd' : 'Lange loop', st.longest, w.lang, 'km', ratioCode(w.lang ? st.longest / w.lang : 1, fin)) +
+        ? meter('Kilometers', st.km, t, 'km', ratioCode(t ? st.km / t : 1, fin, ev.over && ev.over.ratio > 1.15)) +
+          meter(race ? 'Wedstrijd' : 'Lange loop', st.longest, w.lang, 'km', ratioCode(w.lang ? st.longest / w.lang : 1, fin, ev.over && ev.over.lang > 0)) +
           meter('Sportschool', st.gymDays, w.gym, 'keer', ratioCode(w.gym ? st.gymDays / w.gym : 1, fin))
         : `<p class="muted">Gepland: ${fmtKm(t)} km · lange loop ${fmtKm(w.lang)} km · sportschool ${w.gym}×</p>`}
+      ${gemist ? `<p class="note-warn">${esc(gemist)}</p>` : ''}
       <div class="week-detail" ${isOpen ? '' : 'hidden'}>
+        ${fin ? `<p>${esc(terugblik.oordeel(w, st, t ? st.km / t : null))}</p>` : ''}
         ${check.easyLineHtml(list)}
         ${daysHtml(plan.dayPlan(w, S(), list))}
         <h3>Trainingen deze week</h3>${actList(list)}
@@ -462,13 +482,19 @@ function renderSchema() {
         <button class="btn btn-secondary" data-act="edit-week" data-id="${w.id}">Week aanpassen</button>
       </div>
     </article>`;
-  });
+}
+function renderSchema() {
+  const today = todayISO(), all = acts(), weeks = plan.weeks();
+  const oud = weeks.filter((w) => plan.weekEnd(w) < today), rest = weeks.slice(oud.length);
+  let html = `<h1>Schema</h1>
+    <p class="lead">Tik op een week voor de dagen, je trainingen en om de week aan te passen.</p>`;
+  html += aanpassen.cardHtml(today) || aanpassen.undoHtml();
+  if (today <= plan.ROTTERDAM.date) html += '<p class="snel"><a class="link" href="#/wedstrijd">Wedstrijdplan</a><a class="link" href="#/meer/uitleg">Wat betekenen de kleuren?</a></p>';
+  if (oud.length) html += vouw('oudeweken', 'Eerdere weken', `week 1 tot en met ${oud.length}`, [...oud].reverse().map((w) => weekHtml(w, weeks.indexOf(w), all, today)).join(''));
+  html += rest.map((w) => weekHtml(w, weeks.indexOf(w), all, today)).join('');
+  html += vouw('fitness', 'Na Rotterdam', 'fitnessritme', `<p class="muted">Vanaf maandag 12 april 2027 staat dit weekritme op Overzicht in plaats van het marathonschema.</p>${fitness.summaryHtml()}
+    <button class="btn btn-secondary" type="button" data-act="fit-edit">Aanpassen</button>`);
   view.innerHTML = html;
-  if (!renderSchema.scrolled) {
-    renderSchema.scrolled = true;
-    const cur = view.querySelector('.st-now');
-    if (cur) setTimeout(() => cur.scrollIntoView({ block: 'start' }), 0);
-  }
 }
 
 function openWeekForm(id) {
@@ -485,15 +511,15 @@ function openWeekForm(id) {
       <fieldset class="field"><legend>Status</legend><div class="seg" style="--n:4">${Object.entries(plan.STATUS).map(([k, l]) =>
         `<label><input type="radio" name="status" value="${k}" ${(w.status || 'normaal') === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></fieldset>
       <div class="grid2">
-        ${num('wo', w.wo, 'Woensdag (km)')}${num('dov', w.dov, 'Vrijdag (km)')}
+        ${num('wo', w.wo, 'Woensdag (km)')}${num('dov', w.dov, 'Rustige loop (km)')}
         ${num('lang', w.lang, plan.raceIn(w) ? 'Wedstrijd (km)' : 'Lange duurloop (km)')}
       </div>
       <label class="field"><span>Sportschool (aantal keer)</span><input name="gym" inputmode="numeric" autocomplete="off" value="${w.gym ?? 0}"></label>
-      <label class="field"><span>Woensdag: training</span><input type="text" name="woT" value="${esc(w.woT || '')}"></label>
-      <label class="field"><span>Vrijdag: training</span><input type="text" name="vrT" value="${esc(w.vrT || '')}"></label>
-      <label class="field"><span>Lange duurloop: training</span><input type="text" name="langT" value="${esc(w.langT || '')}"></label>
-      <fieldset class="field"><legend>Rustige loop op</legend><div class="seg" style="--n:2">${[['do', 'Donderdag'], ['vr', 'Vrijdag']].map(([v, l]) => `<label><input type="radio" name="dovDag" value="${v}" ${(w.dovDag || 'vr') === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></fieldset>
-      <fieldset class="field"><legend>Lange duurloop op</legend><div class="seg">${[['za', 'Zaterdag'], ['zo', 'Zondag'], ['', 'Maakt niet uit']].map(([v, l]) => `<label><input type="radio" name="langDag" value="${v}" ${(w.langDag || '') === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></fieldset>
+      <label class="field"><span>Woensdag: training</span><input type="text" name="woT" value="${esc(plan.toon(w.woT))}"></label>
+      <label class="field"><span>Rustige loop: training</span><input type="text" name="vrT" value="${esc(plan.toon(w.vrT))}"></label>
+      <label class="field"><span>Lange duurloop: training</span><input type="text" name="langT" value="${esc(plan.toon(w.langT))}"></label>
+      <fieldset class="field"><legend>Rustige loop op</legend><div class="seg" style="--n:2">${[['do', 'Donderdag'], ['vr', 'Vrijdag']].map(([v, l]) => `<label><input type="radio" name="dovDag" value="${v}" ${plan.dovDag(w) === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></fieldset>
+      <fieldset class="field"><legend>Lange duurloop op</legend><div class="seg">${[['za', 'Zaterdag'], ['zo', 'Zondag'], ['', 'Maakt niet uit']].map(([v, l]) => `<label><input type="radio" name="langDag" value="${v}" ${plan.langDag(w) === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></fieldset>
       <p class="hint">Maandag is altijd sportschool, nooit hardlopen. Dinsdag is rust. Donderdag blijft krachtdag, ook als je dan loopt.</p>
       <label class="field"><span>Notitie van de week</span><input type="text" name="focus" value="${esc(w.focus || '')}"></label>
       <p class="muted" id="wkTotal"></p>
@@ -507,15 +533,17 @@ function openWeekForm(id) {
     </form>`, (sh) => {
     const f = $('#weekForm', sh), E = f.elements;
     const total = () => { $('#wkTotal', sh).textContent = 'Totaal gepland: ' + fmtKm(['wo', 'dov', 'lang'].reduce((s, k) => s + (parseNum(E[k].value) || 0), 0)) + ' km'; };
-    const fill = (src) => { ['wo', 'dov', 'lang'].forEach((k) => { E[k].value = String(src[k] ?? 0).replace('.', ','); }); ['woT', 'vrT', 'langT'].forEach((k) => { E[k].value = src[k] || ''; }); E.gym.value = src.gym; E.focus.value = src.focus || ''; total(); };
+    const fill = (src) => { ['wo', 'dov', 'lang'].forEach((k) => { E[k].value = String(src[k] ?? 0).replace('.', ','); }); ['woT', 'vrT', 'langT'].forEach((k) => { E[k].value = plan.toon(src[k]); }); E.gym.value = src.gym; E.focus.value = src.focus || ''; total(); };
     total();
     f.addEventListener('input', total);
     const bp = $('#wkPrev', sh); if (bp) bp.addEventListener('click', () => fill(prev));
     const bd = $('#wkDef', sh); if (bd) bd.addEventListener('click', () => fill(def));
     f.addEventListener('submit', (e) => {
       e.preventDefault();
-      const v = (k) => Math.max(0, parseNum(E[k].value) || 0);
-      store.put({ ...w, status: E.status.value, dovDag: E.dovDag.value === 'do' ? 'do' : null, langDag: E.langDag.value || null, ma: 0, woT: E.woT.value.trim(), vrT: E.vrT.value.trim(), langT: E.langT.value.trim(), wo: v('wo'), dov: v('dov'), lang: v('lang'), gym: Math.round(v('gym')), focus: E.focus.value.trim() });
+      const v = (k) => Math.max(0, parseNum(E[k].value) || 0), T = (k) => plan.bewaarTekst(E[k].value.trim());
+      // Zelfde dag als je vaste loopdag? Dan niets bewaren, zodat de week je instelling blijft volgen.
+      const std = plan.standaardDagen(), dag = (x, s) => (x === s ? null : x);
+      store.put({ ...w, status: E.status.value, dovDag: dag(E.dovDag.value, std.dov), langDag: dag(E.langDag.value, std.lang), ma: 0, woT: T('woT'), vrT: T('vrT'), langT: T('langT'), wo: v('wo'), dov: v('dov'), lang: v('lang'), gym: Math.round(v('gym')), focus: E.focus.value.trim() });
       closeSheet(); toast('Week opgeslagen'); route();
     });
   });
@@ -543,10 +571,8 @@ const planLine = (x, v) => (x.w.history ? '' : `\nGepland: ${fmtKm(v)} km`);
 
 let resizeTimer = null;
 function renderProgress(sub) {
-  const today = todayISO(), all = acts(), s = S();
+  const today = todayISO(), all = acts();
   const runs = all.filter((a) => a.category === 'run' && a.distanceKm);
-  const sinceStart = runs.filter((a) => a.date >= plan.PLAN_START);
-  const totalKm = sinceStart.reduce((t, a) => t + a.distanceKm, 0);
   const longest = runs.reduce((m, a) => (!m || a.distanceKm > m.distanceKm ? a : m), null);
   const series = weekSeries(all, today);
   const done = series.filter((x) => x.past && !x.current);
@@ -555,18 +581,18 @@ function renderProgress(sub) {
   const paceWeeks = series.filter((x) => x.past && x.pace).slice(-4);
   const pace4 = paceWeeks.length ? paceWeeks.reduce((t, x) => t + x.pace, 0) / paceWeeks.length : null;
   const bp = bereikt.parts();
-  const pg = prognose(all, today);
+  const pg = prognose(all, today), es = check.easyStats(runs.filter((a) => a.date > addDays(today, -28)));
 
   view.innerHTML = `<h1>Voortgang</h1>
     ${bp.hero}${bp.nudges}
+    <section class="card" id="voorspelling">${predDetail(pg, today)}</section>
     <div class="tiles">
-      <div class="tile"><div class="v">${fmtKm(totalKm, 0)} km</div><div class="l">Gelopen sinds start schema (${sinceStart.length} ${sinceStart.length === 1 ? 'loop' : 'lopen'})</div></div>
       <div class="tile"><div class="v">${longest ? fmtKm(longest.distanceKm, 1) + ' km' : '–'}</div><div class="l">Langste loop${longest ? ' · ' + fmtDate(longest.date, { year: true }) : ''}</div></div>
       <div class="tile"><div class="v">${avg4 != null ? fmtKm(avg4, 0) + ' km' : '–'}</div><div class="l">Gemiddeld per week (laatste ${last4.length || 4} weken)</div></div>
       <div class="tile"><div class="v">${pace4 ? fmtPace(pace4) : '–'}</div><div class="l">Tempo rustige lopen, per km (laatste 4 weken)</div></div>
+      <div class="tile"><div class="v">${es.n ? `${es.ok} van ${es.n}` : '–'}</div><div class="l">Rustige lopen echt rustig (laatste 4 weken)</div></div>
     </div>
     ${loopanalyse.linkHtml()}
-    ${bp.next}
     <section class="card"><h2>Kilometers per week</h2>
       <div class="chart-legend"><span><i class="sw sw-done"></i>Gedaan</span><span><i class="sw sw-plan"></i>Gepland</span></div>
       <div class="chart" id="chKm"></div>${tableKm(series)}</section>
@@ -577,8 +603,8 @@ function renderProgress(sub) {
       <p class="muted">Gemiddeld tempo van je rustige en lange lopen per week (zonder interval en wedstrijden). Hoger = sneller.</p>
       <div class="chart-legend"><span><i class="sw sw-done"></i>Tempo per km</span><span><i class="sw sw-goal"></i>Marathon-doeltempo</span></div>
       <div class="chart" id="chPace"></div></section>
-    <section class="card" id="voorspelling">${predDetail(pg)}</section>
     ${bp.thenNow}
+    ${bp.next}
     ${bp.done}`;
 
   const draw = () => {
@@ -625,7 +651,7 @@ function renderProgress(sub) {
   };
   draw();
   window.onresize = () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (current === 'voortgang') draw(); else if (current === 'lichaam' && body.render.onResize) body.render.onResize(); }, 150); };
-  if (sub === 'voorspelling') setTimeout(() => $('#voorspelling').scrollIntoView({ block: 'start' }), 0);
+  if (vers && sub === 'voorspelling') setTimeout(() => $('#voorspelling').scrollIntoView({ block: 'start' }), 0);
 }
 
 function tableKm(series) {
@@ -635,23 +661,20 @@ function tableKm(series) {
     </tbody></table></div></details>`;
 }
 
-function predDetail(pg) {
+function predDetail(pg, today) {
   const g = goalSec();
   let html = '<h2>Prognose marathon</h2>';
   if (!pg.best) return html + '<p>Nog geen loop van 10 km of langer.</p>';
-  const line = (x, l) => {
-    const diff = x.t - g;
-    const code = diff <= 0 ? 'good' : diff <= 600 ? 'warn' : 'bad';
-    return `<div class="pred-line"><div><div class="muted">${l}</div><div class="pred-big">${fmtDur(x.t)}</div><div class="muted small">${fmtDate(x.a.date, { year: true })} · ${fmtKm(x.km, 2)} km in ${fmtDur(x.sec)}${x.a.test ? ' (test)' : ''}</div></div>${badge({ code, icon: diff <= 0 ? '✓' : '!', label: diff <= 0 ? fmtDur(-diff) + ' onder doel' : fmtDur(diff) + ' boven doel' })}</div>`;
-  };
+  const line = (x, l) => `<div class="pred-line"><div><div class="muted">${l}</div><div class="pred-big">${fmtDur(x.t)}</div><div class="muted small">${fmtDate(x.a.date, { year: true })} · ${fmtKm(x.km, 2)} km in ${fmtDur(x.sec)}${x.a.test ? ' (test)' : ''}</div></div>${predBadge(x, x.t - g)}</div>`;
   html += line(pg.best, 'Beste prognose');
   if (pg.recent && pg.recent !== pg.best) html += line(pg.recent, 'Beste van de laatste 6 weken');
   else if (!pg.recent) html += '<p class="muted">De laatste 6 weken geen loop van 10 km of langer.</p>';
+  if (!(pg.recent || pg.best).voluit) html += `<p>${esc(pg.recent && pg.recent !== pg.best ? trainingsZin(today).replace('Dit komt', 'De onderste tijd komt') : trainingsZin(today))}</p>`;
   html += `<p class="muted">Doel <b>${fmtDur(g)}</b> (${fmtPace(g / MARA)}/km). De stippellijn in de grafiek is je doel; elke punt is één loop van 10 km of langer.</p>
     <div class="chart" id="chPred"></div>
     <details class="table"><summary>Hoe werkt het?</summary><ul class="steps">
       <li>Elke loop van 10 km of langer wordt omgerekend naar 42,2 km met de formule van Riegel: tijd × (42,195 / afstand)<sup>1,06</sup>. Loopband telt mee. Bij een test telt alleen het snelle stuk, zonder in- en uitlopen.</li>
-      <li>Rustige lopen geven een te langzame prognose, want je liep ze niet voluit. Daarom telt de <b>beste</b> loop: een halve marathon of test geeft het eerlijkste beeld.</li>
+      <li>Rustige lopen geven een te langzame prognose, want je liep ze niet voluit. Alleen een test of wedstrijd krijgt daarom een oordeel.</li>
       <li>Zie het als richting. Warmte, wind en voeding op de dag zelf maken ook verschil.</li>
     </ul></details>`;
   return html;
@@ -685,16 +708,16 @@ view.addEventListener('change', (e) => {
 // ---------- Meer ----------
 let pendingEmail = '';
 try { pendingEmail = localStorage.getItem('marathontracker.loginEmail') || ''; } catch (e) { /* */ }
-let installEvt = null;
+let installEvt = null, terugTekst = '';
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; if (current === 'meer') safeRerender(); });
 
 function syncSection() {
   if (!sync.configured()) {
-    return `<h2>Synchroniseren</h2><p>Synchronisatie is nog niet ingesteld. Tot die tijd blijft alles op dit apparaat bewaard.</p>
+    return `<p>Synchronisatie is nog niet ingesteld. Tot die tijd blijft alles op dit apparaat bewaard.</p>
       <p class="muted">Volg stap 2 van de handleiding (Supabase) om ook op je computer te kunnen kijken.</p>`;
   }
   if (!sync.loggedIn()) {
-    return `<h2>Inloggen</h2><p>Log één keer in op elk apparaat. Je krijgt een e-mail met een inloglink.</p>
+    return `<p>Log één keer in op elk apparaat. Je krijgt een e-mail met een inloglink.</p>
       <form id="loginForm" novalidate><label class="field"><span>E-mailadres</span><input type="email" name="email" autocomplete="email" required value="${esc(pendingEmail)}"></label>
       <button class="btn btn-primary btn-big" type="submit">Stuur inloglink</button></form>
       ${pendingEmail ? `<p style="margin-top:16px"><strong>Kijk in je mail</strong> (${esc(pendingEmail)}). Open de mail <em>op dit apparaat</em> en tik op <strong>Sign in</strong>. De app opent dan en je bent ingelogd. Geen mail? Kijk ook bij ongewenste e-mail.</p>
@@ -706,57 +729,66 @@ function syncSection() {
   const m = store.meta();
   const st = sync.status();
   const when = m.lastSync ? new Date(m.lastSync).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }) : 'nog niet';
-  return `<h2>Synchroniseren</h2>
-    <p>Ingelogd als <strong>${esc(sync.email())}</strong>.</p>
+  return `<p>Ingelogd als <strong>${esc(sync.email())}</strong>.</p>
     <p class="muted">Laatst bijgewerkt: ${when}${store.dirtyCount() ? ` · ${store.dirtyCount()} wijziging(en) wachten` : ''}${st.code === 'error' ? ` · fout: ${esc(st.msg)}` : ''}</p>
     <div class="stack"><button class="btn btn-primary" data-act="sync-now">Nu synchroniseren</button>
     <button class="btn btn-ghost" data-act="logout">Uitloggen op dit apparaat</button></div>`;
 }
 
-function renderMore() {
-  const s = S();
-  const g = goalSec();
-  view.innerHTML = `<h1>Meer</h1>${themaCardHtml()}
+function settingsHtml() {
+  const s = S(), std = plan.standaardDagen();
+  const keuze = (naam, legend, opties, nu) => `<fieldset class="field"><legend>${legend}</legend><div class="seg" style="--n:${opties.length}">${opties.map(([v, l]) => `<label><input type="radio" name="${naam}" value="${v}" ${nu === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></fieldset>`;
+  return `<section class="card"><h2>Instellingen</h2>
+      <form id="setForm" novalidate>
+        <label class="field"><span>Doeltijd marathon (u:mm:ss)</span><input name="goal" inputmode="numeric" value="${fmtDur(goalSec())}"></label>
+        <label class="field"><span>Rustig lopen is onder (hartslag, bpm)</span><input name="easyHr" inputmode="numeric" value="${plan.easyHr()}"></label>
+        ${keuze('dovDag', 'Rustige loop meestal op', [['do', 'Donderdag'], ['vr', 'Vrijdag']], std.dov)}
+        ${keuze('langDag', 'Lange duurloop meestal op', [['za', 'Zaterdag'], ['zo', 'Zondag'], ['', 'Wisselt']], std.lang)}
+        <div class="grid2">
+          <label class="field"><span>Maximale hartslag</span><input name="maxHr" inputmode="numeric" value="${s.maxHr || 174}"></label>
+          <label class="field"><span>Naam op exports</span><input type="text" name="owner" value="${esc(owner())}"></label>
+        </div>
+        <p class="form-error" id="setErr" hidden></p>
+        <button class="btn btn-primary btn-big" type="submit">Instellingen opslaan</button>
+      </form></section>`;
+}
+function renderMore(sub) {
+  const naar = vers && sub;
+  if (naar) openVakken.add(sub);
+  const st = sync.status(), kop = (t) => `<h2 class="groepkop">${t}</h2>`;
+  view.innerHTML = `<h1>Meer</h1>
     ${installEvt ? `<section class="card"><h2>App installeren</h2><p>Zet de Marathontracker als app op je beginscherm.</p><button class="btn btn-accent btn-big" data-act="install">Installeren</button></section>` : ''}
-    <section class="card" id="syncCard">${syncSection()}</section>
-    ${koppeling.cardHtml()}
-    ${workouts.cardHtml()}
-    <section class="card"><div class="card-head"><h2>Na Rotterdam: fitnessritme</h2><button class="btn btn-secondary btn-small" type="button" data-act="fit-edit">Aanpassen</button></div>
-      <p class="muted">Vanaf maandag 12 april 2027 staat dit weekritme op Overzicht in plaats van het marathonschema.</p>${fitness.summaryHtml()}</section>
-    <section class="card"><h2>Trainingen importeren</h2><p>Uit een CSV-export van Garmin Connect. Dubbele trainingen worden herkend en overgeslagen.</p>
-      <button class="btn btn-primary btn-big" data-act="import">${ICON.upload}Garmin-bestand kiezen</button></section>
-    <section class="card"><h2>Back-up en export</h2>
-      <p>Bewaar af en toe een back-up, bijvoorbeeld in OneDrive of in je mail.</p>
-      <div class="stack">
-        <button class="btn btn-primary btn-big" data-act="export-report">Overzicht op A4 (HTML)</button>
-        <button class="btn btn-secondary btn-big" data-act="export-json">Back-up downloaden</button>
-        <label class="btn btn-secondary btn-big filebtn">Back-up terugzetten<input type="file" id="restoreFile" accept=".json,application/json"></label>
-        <button class="btn btn-secondary" data-act="export-acts">Trainingen voor Excel (CSV)</button>
-        <button class="btn btn-secondary" data-act="export-plan">Schema voor Excel (CSV)</button>
-      </div></section>
-    <section class="card"><h2>Schema in je agenda</h2>
-      <p>Download je trainingen vanaf vandaag als agendabestand. Elke training wordt een afspraak voor de hele dag, met wat je moet doen.</p>
+    ${sync.loggedIn() ? '' : vouw('sync', 'Inloggen', '', syncSection(), true)}
+    ${settingsHtml()}${themaCardHtml()}
+    ${kop('Koppelingen')}
+    ${sync.loggedIn() ? vouw('sync', 'Synchroniseren', st.code === 'error' ? 'er ging iets mis' : 'ingelogd', syncSection()) : ''}
+    ${vouw('garmin', 'Trainingen uit Garmin', '', `<div id="linkCard"><p class="muted">Even kijken…</p></div>
+      <h3>Met een bestand</h3><p>Alleen nodig als het automatisch ophalen niet werkt. Kies een CSV-export van Garmin Connect. Dubbele trainingen worden overgeslagen.</p>
+      <button class="btn btn-secondary" data-act="import">${ICON.upload}Garmin-bestand kiezen</button>`)}
+    ${vouw('horloge', 'Schema op je horloge', '', workouts.cardHtml())}
+    ${vouw('agenda', 'Schema in je agenda', '', `<p>Download je trainingen vanaf vandaag als agendabestand. Elke training wordt een afspraak voor de hele dag, met wat je moet doen.</p>
       <button class="btn btn-secondary btn-big" data-act="export-ics">Agendabestand downloaden</button>
-      <details class="table"><summary>Zo zet je het in Google Agenda</summary><ol class="steps">
+      <h3>Zo zet je het in Google Agenda</h3><ol class="steps">
         <li>Download het bestand op je computer.</li>
         <li>Ga naar <b>calendar.google.com</b> → tandwiel → <b>Instellingen</b> → <b>Importeren en exporteren</b>.</li>
         <li>Kies het bestand <b>marathonschema.ics</b> en klik op <b>Importeren</b>.</li>
-      </ol><p class="muted">Schema aangepast? Importeer het opnieuw: bestaande afspraken worden dan bijgewerkt.</p></details></section>
-    <section class="card"><h2>Instellingen</h2>
-      <form id="setForm" novalidate>
-        <label class="field"><span>Eigenaar (staat op exports)</span><input type="text" name="owner" value="${esc(owner())}"></label>
-        <div class="grid2">
-          <label class="field"><span>Maximale hartslag</span><input name="maxHr" inputmode="numeric" value="${s.maxHr || 174}"></label>
-          <label class="field"><span>Rusthartslag</span><input name="restHr" inputmode="numeric" value="${s.restHr || 42}"></label>
-        </div>
-        <label class="field"><span>Doeltijd marathon (u:mm:ss)</span><input name="goal" inputmode="numeric" value="${fmtDur(g)}"></label>
-        <p class="form-error" id="setErr" hidden></p>
-        <button class="btn btn-primary btn-big" type="submit">Instellingen opslaan</button>
-      </form></section>
-    <section class="card"><h2>Schema terugzetten</h2><p>Zet alle weken terug naar het oorspronkelijke voorstel. Je trainingen blijven bewaard.</p>
-      <button class="btn btn-danger" data-act="reset-plan">Schema terugzetten</button></section>`;
+      </ol><p class="muted">Schema aangepast? Importeer het opnieuw: bestaande afspraken worden dan bijgewerkt.</p>`)}
+    ${kop('Bewaren')}
+    ${vouw('backup', 'Back-up', '', `<p>Alles in één bestand: je trainingen, schema, metingen en de meetpunten van de Loopanalyse. Bewaar het bijvoorbeeld in OneDrive.</p>
+      <div class="stack"><button class="btn btn-primary btn-big" data-act="export-json">Back-up downloaden</button>
+        <label class="btn btn-secondary btn-big filebtn">Back-up terugzetten<input type="file" id="restoreFile"></label></div>
+      <p class="muted">Terugzetten kan ook met een oudere back-up. Wat nieuwer is op dit toestel, blijft staan.</p><p role="status">${esc(terugTekst)}</p>`)}
+    ${vouw('export', 'Overzicht en Excel', '', `<div class="stack">
+        <button class="btn btn-secondary btn-big" data-act="export-report">Overzicht op A4 (HTML)</button>
+        <button class="btn btn-secondary" data-act="export-acts">Trainingen voor Excel (CSV)</button>
+        <button class="btn btn-secondary" data-act="export-plan">Schema voor Excel (CSV)</button></div>`)}
+    ${kop('Hulp')}
+    ${vouw('uitleg', 'Uitleg van kleuren en woorden', '', uitleg.html() + '<p><a class="link" href="https://github.com/danielbrandwijk/marathontracker/blob/main/HANDLEIDING.md" target="_blank" rel="noopener">Hele handleiding openen</a></p>')}
+    ${vouw('terugzetten', 'Schema terugzetten', '', `<p>Zet deze week en alle weken daarna terug naar het oorspronkelijke schema. Eerdere weken en je trainingen blijven zoals ze zijn. Je kunt dit terugdraaien bij Schema.</p>
+      <button class="btn btn-danger" data-act="reset-plan">Schema terugzetten</button>`)}`;
+  if (naar) setTimeout(() => { const el = view.querySelector(`[data-vouw="${CSS.escape(sub)}"]`); if (el) el.scrollIntoView({ block: 'start' }); }, 0);
 
-  koppeling.fillCard(renderMore, toast);
+  koppeling.fillCard(() => renderMore(), toast);
   const lf = $('#loginForm');
   if (lf) lf.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -783,13 +815,13 @@ function renderMore() {
     e.preventDefault();
     const E = e.target.elements;
     const err = (m) => { const p = $('#setErr'); p.textContent = m; p.hidden = false; };
-    const maxHr = parseNum(E.maxHr.value), restHr = parseNum(E.restHr.value);
+    const maxHr = parseNum(E.maxHr.value), easyHr = Math.round(parseNum(E.easyHr.value) || 0);
     const parts = E.goal.value.trim().split(':').map(Number);
     const gs = parts.length === 3 ? parts[0] * 3600 + parts[1] * 60 + parts[2] : parts.length === 2 ? parts[0] * 3600 + parts[1] * 60 : NaN;
     if (!(maxHr > 120 && maxHr < 230)) return err('Controleer de maximale hartslag.');
-    if (!(restHr > 25 && restHr < maxHr - 40)) return err('Controleer de rusthartslag.');
+    if (!(easyHr >= 110 && easyHr < 160)) return err('Kies voor rustig lopen een hartslag tussen 110 en 159.');
     if (!(gs > 7200 && gs < 8 * 3600)) return err('Schrijf de doeltijd als 4:00:00.');
-    store.put({ ...S(), id: 'settings', kind: 'settings', owner: E.owner.value.trim() || OWNER_DEFAULT, maxHr, restHr });
+    store.put({ ...S(), id: 'settings', kind: 'settings', owner: E.owner.value.trim() || OWNER_DEFAULT, maxHr, easyHr, dovDag: E.dovDag.value, langDag: E.langDag.value });
     if (gs !== goalSec()) doel.zet(gs);
     toast('Instellingen opgeslagen'); renderMore();
   });
@@ -798,11 +830,8 @@ function renderMore() {
     const file = e.target.files[0];
     if (!file) return;
     try {
-      const j = JSON.parse(await file.text());
-      if (!j || !Array.isArray(j.records)) throw new Error('geen back-upbestand van de Marathontracker');
-      const n = store.mergeBackup(j.records);
-      toast(n ? `${n} onderdelen teruggezet` : 'Niets nieuws in deze back-up');
-      renderMore();
+      terugTekst = await zetBackupTerug(await file.arrayBuffer());
+      toast('Teruggezet'); renderMore();
     } catch (err) { alert('Terugzetten lukte niet: ' + err.message); }
     e.target.value = '';
   });
@@ -810,23 +839,34 @@ function renderMore() {
 
 // ---------- exports ----------
 const fileBase = () => `Marathonvoorbereiding ${owner()} ${todayISO()}`;
-function exportJSON() {
+async function exportJSON() {
   const data = {
-    titel: 'Marathonvoorbereiding', eigenaar: owner(), exportdatum: new Date().toISOString(), versie: 1,
-    records: store.allRaw()
+    titel: 'Marathonvoorbereiding', eigenaar: owner(), exportdatum: new Date().toISOString(), versie: 2,
+    records: store.allRaw(), loopanalyse: await loopanalyse.voorBackup()
   };
-  downloadFile(fileBase() + '.json', JSON.stringify(data, null, 2), 'application/json');
+  downloadFile(fileBase() + ' back-up.json.gz', await backup.inpakken(data), 'application/gzip');
+}
+/** Neemt de back-up van nu, de oude back-up (JSON) en de oude back-up van de Loopanalyse. */
+async function zetBackupTerug(buf) {
+  let j;
+  try { j = await backup.uitpakken(buf); } catch (e) { j = null; }
+  const los = backup.isLoopanalyse(j);
+  if (!los && !(j && Array.isArray(j.records))) throw new Error('dit is geen back-up van de Marathontracker.');
+  const zinnen = [];
+  if (!los) { const n = store.mergeBackup(j.records); zinnen.push(n ? `${n} ${n === 1 ? 'onderdeel' : 'onderdelen'} teruggezet.` : 'Je trainingen en schema waren al bij.'); }
+  if (los || j.loopanalyse) zinnen.push(await loopanalyse.zetTerug(los ? j : j.loopanalyse));
+  return zinnen.join(' ');
 }
 const nl = (n, d = 2) => (n == null || n === '' ? '' : Number(n).toLocaleString('nl-NL', { maximumFractionDigits: d, useGrouping: false }));
 function exportActs() {
   const rows = [
     ['Marathonvoorbereiding – trainingen'], ['Eigenaar', owner()], ['Exportdatum', fmtNL(todayISO())], [],
-    ['Datum', 'Tijdstip', 'Categorie', 'Type', 'Afstand (km)', 'Duur', 'Tempo (min/km)', 'Gem. hartslag', 'Max. hartslag', 'Gevoel (1-5)', 'Notitie', 'Bron']
+    ['Datum', 'Tijdstip', 'Categorie', 'Type', 'Afstand (km)', 'Duur', 'Tempo (min/km)', 'Gem. hartslag', 'Max. hartslag', 'Notitie', 'Bijzonderheden die dag', 'Bron']
   ];
   acts().slice().reverse().forEach((a) => rows.push([
     fmtNL(a.date), a.time || '', CAT[a.category], a.type, nl(a.distanceKm), fmtDur(a.durationSec),
     a.distanceKm && a.durationSec ? fmtPace(a.durationSec / a.distanceKm) : '', nl(a.avgHr, 0), nl(a.maxHr, 0),
-    a.feel || '', a.note || '', a.source === 'garmin' ? 'Garmin' : 'Handmatig'
+    a.note || '', check.dagTekst(a.date), a.source === 'garmin' ? 'Garmin' : 'Handmatig'
   ]));
   downloadFile(fileBase() + ' trainingen.csv', toCSV(rows), 'text/csv;charset=utf-8');
 }
@@ -834,7 +874,7 @@ function exportPlan() {
   const today = todayISO(), all = acts();
   const rows = [
     ['Marathonvoorbereiding – schema'], ['Eigenaar', owner()], ['Exportdatum', fmtNL(todayISO())], [],
-    ['Week', 'Van', 'Tot', 'Status', 'Fase', 'Notitie', 'Woensdag', 'Wo (km)', 'Vrijdag', 'Vr (km)', 'Lange duurloop', 'Lang (km)', 'Gepland totaal (km)',
+    ['Week', 'Van', 'Tot', 'Status', 'Fase', 'Notitie', 'Woensdag', 'Wo (km)', 'Rustige loop', 'Rustig (km)', 'Lange duurloop', 'Lang (km)', 'Gepland totaal (km)',
       'Gedaan (km)', 'Langste loop gedaan (km)', 'Sportschool gepland', 'Sportschool gedaan', 'Beoordeling']
   ];
   plan.weeks().forEach((w, i) => {
@@ -842,7 +882,7 @@ function exportPlan() {
     const ev = plan.evaluate(w, st, today);
     const past = w.start <= today;
     rows.push([i + 1, fmtNL(w.start), fmtNL(plan.weekEnd(w)), plan.STATUS[w.status] || 'Normaal', w.fase || '', w.focus || '',
-      w.woT || '', nl(w.wo), w.vrT || '', nl(w.dov), w.langT || '', nl(w.lang), nl(plan.target(w)),
+      plan.toon(w.woT), nl(w.wo), plan.toon(w.vrT), nl(w.dov), plan.toon(w.langT), nl(w.lang), nl(plan.target(w)),
       past ? nl(st.km) : '', past ? nl(st.longest) : '', w.gym, past ? st.gymDays : '', ev.label]);
   });
   downloadFile(fileBase() + ' schema.csv', toCSV(rows), 'text/csv;charset=utf-8');
@@ -866,16 +906,17 @@ document.addEventListener('click', async (e) => {
     case 'adj-no': if (aanpassen.decide(false)) { toast('Schema blijft zoals het was'); route(); } break;
     case 'adj-undo': if (aanpassen.undo()) { toast('Teruggedraaid'); route(); } break;
     case 'import': openImport(); break;
-    case 'filter': actFilter = t.dataset.v; renderActs(); break;
+    case 'filter': actFilter = t.dataset.v; actWeken = WEKEN; renderActs(); break;
+    case 'meer-weken': { const y = window.scrollY; actWeken += 10; renderActs(); window.scrollTo(0, y); break; }
     case 'edit-week': openWeekForm(id); break;
     case 'body-new': body.openMeasureForm(); break;
     case 'body-edit': body.openMeasureForm(store.get(id)); break;
     case 'goal-new': body.openGoalForm(); break;
     case 'goal-edit': body.openGoalForm(id); break;
-    case 'check-feel': check.quickFeel(Number(t.dataset.v)); break;
-    case 'check-edit': check.openForm(); break;
+    case 'check-edit': check.openForm(t.dataset.date); break;
+    case 'check-voorbij': check.voorbij(); toast('Opgeslagen'); route(); break;
     case 'check-nagekeken': if (confirm('Heeft een arts ernaar gekeken, en mag je weer trainen?')) { check.nagekeken(); toast('Opgeslagen'); route(); } break;
-    case 'mig-new': migraine.openForm(); break;
+    case 'mig-new': { const d = t.closest('#checkForm'); migraine.openForm(null, d ? d.elements.date.value : ''); break; }
     case 'mig-edit': migraine.openForm(id); break;
     case 'doel-kies': doel.kies(Number(t.dataset.v)); toast('Doeltijd opgeslagen'); route(); break;
     case 'shoe-new': schoenen.openForm(); break;
@@ -892,14 +933,14 @@ document.addEventListener('click', async (e) => {
     }
     case 'sync-now': await sync.sync(); renderMore(); break;
     case 'logout': if (confirm('Uitloggen op dit apparaat? Je gegevens blijven hier bewaard.')) { sync.logout(); renderMore(); } break;
-    case 'export-json': exportJSON(); break;
+    case 'export-json': t.disabled = true; exportJSON().catch(() => toast('Back-up maken is niet gelukt')).then(() => { t.disabled = false; }); break;
     case 'export-report': rapport.downloadReport(owner(), S(), fileBase()); break;
     case 'export-ics': rapport.downloadICS(owner()); break;
     case 'export-acts': exportActs(); break;
     case 'export-plan': exportPlan(); break;
     case 'reset-plan':
-      if (confirm('Alle weken terugzetten naar het oorspronkelijke voorstel?')) {
-        store.putMany(plan.defaultWeeks()); toast('Schema teruggezet');
+      if (confirm('Deze week en alle weken daarna terugzetten naar het oorspronkelijke schema?')) {
+        const n = aanpassen.herstel(); toast(n ? `${n} ${n === 1 ? 'week' : 'weken'} teruggezet` : 'Je schema was al het oorspronkelijke');
       }
       break;
     case 'install':

@@ -2,7 +2,7 @@
 import * as store from './store.js';
 import * as sync from './sync.js';
 import * as plan from './plan.js';
-import { warning, isEasyRun, EASY_HR } from './check.js';
+import { warning, isEasyRun, hrStand } from './check.js';
 import { longOver } from './vergelijk.js';
 import { longRunTip } from './voeding.js';
 import { todayISO, addDays, mondayOf, fmtDate, fmtKm, esc } from './util.js';
@@ -41,10 +41,9 @@ const QUALITY = /drempel|interval|marathontempo|tempo|voluit|test|1 km op|versne
 // Geeft {level, title, text, notes[]}.
 export function advice(todayPlan, today = todayISO()) {
   const notes = [];
-  const w = warning();
-  if (w) return { level: w.level, title: w.title, text: 'Volg eerst de melding hierboven. Trainen komt daarna.', notes };
+  const w = warning(today), EASY_HR = plan.easyHr();
+  if (w && w.level === 'bad') return { level: w.level, title: w.title, text: 'Volg eerst de melding hierboven. Trainen komt daarna.', notes };
   const rec = recovery(today);
-  const chk = store.get('check-' + today);
   const planned = todayPlan ? todayPlan.t || '' : '';
   const isRun = todayPlan && (todayPlan.run || (!/^rust\b|sportschool|geen kracht/i.test(planned) && /km|loop|rustig|drempel|interval|tempo|marathon/i.test(planned)));
   const quality = isRun && QUALITY.test(planned);
@@ -59,16 +58,19 @@ export function advice(todayPlan, today = todayISO()) {
     if (t.rhr != null && base.rhr && t.rhr >= base.rhr + 5) bad.push(`rusthartslag ${Math.round(t.rhr)} (normaal ±${Math.round(base.rhr)})`);
     if (t.sleep != null && t.sleep < 6 * 3600) bad.push(`${fmtKm(t.sleep / 3600, 1)} uur slaap`);
   }
-  if (chk && chk.feel && chk.feel <= 2) bad.push('je voelt je ' + (chk.feel === 1 ? 'slecht' : 'matig'));
 
   // Alleen iets over herstel zeggen als er iets van vandaag bekend is.
   const t0 = (rec && rec.t) || {};
-  const bekend = t0.hrv != null || t0.rhr != null || t0.sleep != null || !!(chk && chk.feel);
+  const bekend = t0.hrv != null || t0.rhr != null || t0.sleep != null;
   const start = bad.length ? `Let op: ${bad.join(', ')}. ` : bekend ? 'Je herstel ziet er goed uit. ' : 'Van vandaag zijn er nog geen herstelgegevens, dus ga af op je gevoel. ';
 
   let main;
-  if (bad.length >= 2 && isRun) {
-    main = { level: 'warn', title: 'Vandaag rustig aan', text: `${cap(bad.join(', '))}. ${quality ? 'Maak van de kwaliteitstraining een rustige loop van ongeveer de helft, onder 145 bpm.' : 'Loop korter dan gepland en houd het onder 145 bpm, of neem een rustdag.'}` };
+  if (w && w.ziek) {
+    main = { level: 'warn', title: 'Eerst beter worden', text: 'Je bent ziek. Neem rust tot je weer fit bent, en begin daarna rustig.' };
+  } else if (w && isRun) {
+    main = { level: 'warn', title: 'Vandaag rustig aan', text: `Je gaf aan: ${w.klachten.join(', ')}. ${quality ? `Laat het tempo vandaag weg. Loop rustig, ongeveer de helft, onder ${EASY_HR} bpm.` : 'Loop rustig en stop als het erger wordt.'} Een dag overslaan mag ook.` };
+  } else if (bad.length >= 2 && isRun) {
+    main = { level: 'warn', title: 'Vandaag rustig aan', text: `${cap(bad.join(', '))}. ${quality ? 'Maak van de kwaliteitstraining een rustige loop van ongeveer de helft, onder ' + EASY_HR + ' bpm.' : 'Loop korter dan gepland en houd het onder ' + EASY_HR + ' bpm, of neem een rustdag.'}` };
   } else if (bad.length === 1 && quality) {
     main = { level: 'warn', title: 'Let op je lichaam', text: `${cap(bad[0])}. Doe de training, maar begin rustig. Gaat de hartslag sneller omhoog dan normaal, stop dan na de helft van de herhalingen.` };
   } else if (far && quality) {
@@ -90,7 +92,7 @@ export function advice(todayPlan, today = todayISO()) {
   }
   // Rustige lopen te hard?
   const easy = acts.filter((a) => isEasyRun(a) && a.avgHr).slice(0, 3);
-  if (easy.length === 3 && easy.every((a) => a.avgHr >= EASY_HR)) notes.push(`Je laatste 3 rustige lopen zaten boven ${EASY_HR} bpm. Loop langzamer, desnoods met stukjes wandelen: zo bouw je je basis.`);
+  if (easy.length === 3 && easy.every((a) => hrStand(a) === 'hoog')) notes.push(`Je laatste 3 rustige lopen zaten ruim boven ${EASY_HR} bpm. Loop langzamer, desnoods met stukjes wandelen: zo bouw je je basis.`);
   // Te veel kilometers deze week?
   const w0 = plan.weeks().find((x) => x.start === mondayOf(today));
   if (w0) {
@@ -100,8 +102,8 @@ export function advice(todayPlan, today = todayISO()) {
   // Lange duurloop morgen?
   const tomorrow = addDays(today, 1);
   const dow = new Date(tomorrow + 'T12:00').getDay();
-  if (w0 && dow === (w0.langDag === 'za' ? 6 : 0) && w0.lang >= 20) notes.push(`Morgen ${fmtKm(w0.lang, 0)} km: eet vanavond extra koolhydraten en drink goed.`);
-  const tip = w0 && dow === (w0.langDag === 'za' ? 6 : 0) && w0.lang ? longRunTip(w0.lang, today) : '';
+  if (w0 && dow === (plan.langDag(w0) === 'za' ? 6 : 0) && w0.lang >= 20) notes.push(`Morgen ${fmtKm(w0.lang, 0)} km: eet vanavond extra koolhydraten en drink goed.`);
+  const tip = w0 && dow === (plan.langDag(w0) === 'za' ? 6 : 0) && w0.lang ? longRunTip(w0.lang, today) : '';
   if (tip) notes.unshift(tip);
   return { ...main, notes: notes.slice(0, 2) };
 }
@@ -118,7 +120,7 @@ export function statsHtml(today = todayISO()) {
     item('Slaap', t.sleep != null ? fmtKm(t.sleep / 3600, 1) + ' u' : ''),
     item('Vorm', rec.form != null ? (rec.form > 0 ? '+' : '') + Math.round(rec.form) : '')
   ].join('');
-  return s ? `<div class="coachstats">${s}</div>` : '';
+  return s ? `<div class="coachstats">${s}<a class="link small" href="#/meer/uitleg">Uitleg</a></div>` : '';
 }
 
 export function cardHtml(todayPlan) {

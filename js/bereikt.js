@@ -1,10 +1,10 @@
 // Wat je al bereikt hebt: mijlpalen, toen en nu, en een duwtje om door te gaan.
 import * as store from './store.js';
 import * as plan from './plan.js';
-import { isEasyRun as easy } from './check.js';
+import { isEasyRun as easy, hrOk } from './check.js';
 import { halveTijd } from './test.js';
 import { measurements } from './body.js';
-import { todayISO, addDays, mondayOf, daysBetween, fmtDate, fmtDur, fmtPace, fmtKm, esc } from './util.js';
+import { todayISO, addDays, mondayOf, daysBetween, fmtDate, fmtDur, fmtPace, fmtKm, esc, vouw } from './util.js';
 
 const COUNT_FROM = '2026-08-01'; // lopen tellen vanaf augustus 2026
 const runs = () => store.all('act')
@@ -102,7 +102,7 @@ function periodStats(list, weeks) {
     kmWeek: list.reduce((s, a) => s + a.distanceKm, 0) / weeks,
     longest: Math.max(...list.map((a) => a.distanceKm)),
     pace, hr, eff, n: list.length,
-    calm: hrList.length ? hrList.filter((a) => a.avgHr < 145).length / hrList.length : null
+    calm: hrList.length ? hrList.filter((a) => hrOk(a)).length / hrList.length : null
   };
 }
 export function thenNow() {
@@ -122,16 +122,13 @@ export function thenNow() {
 
 // ---------- duwtje ----------
 const LINES = [
-  'Elke kilometer die je nu loopt, hoef je op 20 maart niet meer te bewijzen.',
   'Rustig lopen voelt soms als niks doen. Het is juist waar je motor groeit.',
   'Discipline is kiezen voor wat je het liefst wilt, niet voor wat je nu wilt.',
   'Je hoeft niet elke dag goed te lopen. Je moet alleen blijven lopen.',
-  'De marathon wordt niet op de racedag gewonnen, maar op gewone woensdagen in december.',
-  'Een gemiste training is een zandkorrel. Opgeven is de woestijn.',
-  'Je lichaam past zich aan aan wat je het steeds weer vraagt. Blijf vragen.',
-  'Over drie maanden ben je blij dat je vandaag bent begonnen.',
+  'Je lichaam went aan wat je het steeds weer vraagt. Blijf vragen.',
   'Moe na een training is iets anders dan moe van het leven. Het eerste maakt je sterker.',
-  'Je loopt niet tegen anderen. Je loopt tegen de versie van augustus, en die ben je al ver voorbij.'
+  'Je loopt niet tegen anderen, alleen tegen jezelf van vorige maand.',
+  'Een rustdag is ook een trainingsdag: dan wordt je lichaam sterker.'
 ];
 function nudges() {
   const today = todayISO(), rs = runs(), out = [];
@@ -146,13 +143,8 @@ function nudges() {
   if (cur) {
     const st = plan.stats(plan.actsInWeek(store.all('act'), cur.start));
     const t = plan.target(cur);
-    if (t && st.km >= t) out.push(`Je hebt het weekdoel van ${fmtKm(t)} km al gehaald. Sterk! Extra kilometers hoeven niet: rust is nu je training.`);
-    else if (t && st.km > 0) out.push(`Deze week staat er ${fmtKm(st.km)} van ${fmtKm(t)} km. Nog ${fmtKm(t - st.km)} km te gaan.`);
-  }
-  const race = [plan.MARATHON, plan.ROTTERDAM].find((r) => r.date >= today);
-  if (race) {
-    const d = daysBetween(today, race.date);
-    if (d > 0) out.push(`Nog ${d} dagen tot de ${race === plan.MARATHON ? 'marathon' : 'Marathon Rotterdam'}. Dat zijn nog ongeveer ${Math.round(d / 7 * 3)} trainingen.`);
+    if (t && plan.teVeel(cur, st)) out.push(`Je liep deze week ${fmtKm(st.km)} km, er stond ${fmtKm(t)} km. Loop deze week niets extra's meer.`);
+    else if (t && st.km >= t) out.push(`Je hebt de ${fmtKm(t)} km van deze week gehaald. Extra kilometers hoeven niet.`);
   }
   return out;
 }
@@ -195,25 +187,19 @@ export function parts() {
       <p class="motiv-quote">${esc(dayLine())}</p>
     </section>`,
     nudges: nd.length ? `<section class="card"><h2>Voor nu</h2><ul class="nudges">${nd.map((t) => `<li>${esc(t)}</li>`).join('')}</ul></section>` : '',
-    thenNow: tn && tn.now ? `<section class="card"><h2>Toen en nu</h2>
-      <p class="muted">Je eerste 4 weken (vanaf ${esc(fmtDate(tn.start, { weekday: false }))}) naast de laatste 4 hele weken.</p>
+    thenNow: tn && tn.now ? vouw('toen', 'Toen en nu', 'eerste en laatste 4 weken', `<p class="muted">Je eerste 4 weken (vanaf ${esc(fmtDate(tn.start, { weekday: false }))}) naast de laatste 4 hele weken.</p>
       <div class="tbl-wrap"><table class="thennow"><thead><tr><th></th><th class="num">Toen</th><th class="num">Nu</th><th></th></tr></thead><tbody>
         ${row('Kilometers per week', tn.then.kmWeek, tn.now.kmWeek, (v) => fmtKm(v, 0) + ' km', 'up')}
         ${row('Langste loop', tn.then.longest, tn.now.longest, (v) => fmtKm(v, 1) + ' km', 'up')}
         ${row('Tempo rustige lopen', tn.then.pace, tn.now.pace, (v) => fmtPace(v) + '/km', 'down')}
         ${row('Hartslag rustige lopen', tn.then.hr, tn.now.hr, (v) => Math.round(v) + ' bpm', 'down')}
-        ${row('Rustige lopen echt rustig (<145)', tn.then.calm, tn.now.calm, (v) => Math.round(v * 100) + '%', 'up')}
+        ${row(`Rustige lopen echt rustig (grens ${plan.easyHr()})`, tn.then.calm, tn.now.calm, (v) => Math.round(v * 100) + '%', 'up')}
         ${row('Meters per hartslag', tn.then.eff, tn.now.eff, (v) => fmtKm(v, 2), 'up')}
         ${tn.w0 && tn.w1 && tn.w0 !== tn.w1 ? row('Gewicht', tn.w0.weight, tn.w1.weight, (v) => fmtKm(v, 1) + ' kg', 'down') : ''}
       </tbody></table></div>
-      <p class="muted small">Meters per hartslag: hoeveel meter je per hartslag aflegt. Hoger betekent dat je hart minder hard hoeft te werken voor hetzelfde tempo.</p>
-    </section>` : '',
-    next: `<section class="card"><h2>Hier werk je naartoe</h2>
-      ${next.map((m) => `<div class="meter"><div class="meter-top"><span>${esc(m.title)}</span><span class="meter-val">${esc(leftText(m))}</span></div>
-        <div class="track"><div class="fill fill-now" style="width:${Math.round(progressOf(m) * 100)}%"></div></div></div>`).join('') || '<p class="empty">Alles behaald!</p>'}
-    </section>`,
-    done: `<section class="card"><h2>Behaald (${done.length})</h2>
-      ${done.length ? `<ul class="badges">${done.map((m) => `<li><span class="badge-ico" aria-hidden="true">${m.icon}</span><span><b>${esc(m.title)}</b><small>${esc(fmtDate(m.date, { year: true }))}</small></span></li>`).join('')}</ul>` : '<p class="empty">Je eerste mijlpaal komt eraan.</p>'}
-    </section>`
+      <p class="muted small">Meters per hartslag: hoeveel meter je per hartslag aflegt. Hoger betekent dat je hart minder hard hoeft te werken voor hetzelfde tempo.</p>`) : '',
+    next: vouw('doelen', 'Hier werk je naartoe', next[0] ? esc(next[0].title) : '', `${next.map((m) => `<div class="meter"><div class="meter-top"><span>${esc(m.title)}</span><span class="meter-val">${esc(leftText(m))}</span></div>
+        <div class="track"><div class="fill fill-now" style="width:${Math.round(progressOf(m) * 100)}%"></div></div></div>`).join('') || '<p class="empty">Alles behaald!</p>'}`),
+    done: vouw('behaald', `Behaald (${done.length})`, done[0] ? esc(done[0].title) : '', `${done.length ? `<ul class="badges">${done.map((m) => `<li><span class="badge-ico" aria-hidden="true">${m.icon}</span><span><b>${esc(m.title)}</b><small>${esc(fmtDate(m.date, { year: true }))}</small></span></li>`).join('')}</ul>` : '<p class="empty">Je eerste mijlpaal komt eraan.</p>'}`)
   };
 }

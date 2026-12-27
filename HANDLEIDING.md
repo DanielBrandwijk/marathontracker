@@ -74,41 +74,45 @@ Open hetzelfde adres in je browser en log op dezelfde manier in via **Meer**. Op
 
 **Overzicht**
 - Hoeveel dagen het nog is tot beide marathons.
+- Wat er vandaag op het schema staat, met een kort advies.
 - Je week: kilometers, lange loop en sportschool, gepland tegenover gedaan.
-- De dagen van de week, met de hartslag waarop je mag lopen.
 - Je voorspelde marathontijd.
 
-**Trainingen uit Garmin halen**
-1. Ga op de computer naar **connect.garmin.com → Activiteiten → Alle activiteiten**.
-2. Scrol naar beneden tot alles geladen is en klik op **Exporteer CSV**.
-3. Kies in de app **Garmin importeren** en dan dat bestand.
+**Bijzonderheden**
+Ging alles gewoon goed, dan hoef je niets in te vullen. Was er wel iets, tik dan op **Bijzonderheden**: op Overzicht, of bij een training. Kies wat er was (bijvoorbeeld ziek, slecht geslapen of een pijnlijke knie) en typ er een notitie bij als je wilt.
+- Het advies van de dag houdt er een paar dagen rekening mee. Is het eerder over, tik dan op **Het gaat weer goed**.
+- Bij **pijn op de borst** of **duizeligheid** staan je trainingen op pauze tot je aangeeft dat een arts ernaar heeft gekeken.
+- Alles wat je invult, vind je terug bij *Lichaam*.
 
-Trainingen die al in de app staan, worden herkend en overgeslagen. Je kunt dus gerust steeds de hele lijst importeren. Wandelen, fietsen en voetbal worden alleen geïmporteerd als je dat vinkje aanzet.
+**Trainingen uit Garmin**
+Je trainingen komen vanzelf binnen via Intervals.icu. Je hoeft er niets voor te doen. Werkt dat een keer niet? Ga dan op de computer naar **connect.garmin.com → Activiteiten → Alle activiteiten → Exporteer CSV** en kies dat bestand in de app bij **Meer → Trainingen uit Garmin**. Wat al in de app staat, wordt overgeslagen.
 
 De app bepaalt zelf het soort training:
 - een loop van 18 km of meer wordt een **lange duurloop**;
-- een loop op woensdag wordt een **interval**;
+- een loop op woensdag wordt een **interval**, als er in het schema een training met tempo staat;
 - de rest wordt een **rustige duurloop**.
 
-Klopt het soort niet? Tik op de training en pas het aan. Daar vul je ook je **gevoel (1–5)** en een **notitie** in.
+Klopt het soort niet? Open de training en tik op **Training aanpassen**. Heeft je horloge één training in stukken opgeslagen, dan staat er *deel 1 van 3* bij. De app telt die stukken samen.
 
 **Zelf een training toevoegen**
-Tik op **Training toevoegen**. Kies het soort (hardlopen, sportschool of overig) en vul de datum, afstand, tijd en eventueel je hartslag in. Bij sportschool vul je alleen de duur in. Een wedstrijd geef je het type **Wedstrijd**; die telt zwaar mee in de voorspelling.
+Tik bij *Trainingen* op **Toevoegen**. Kies het soort en vul de datum, afstand, tijd en eventueel je hartslag in. Bij sportschool vul je alleen de duur in. Een wedstrijd geef je het type **Wedstrijd**; die telt mee in de voorspelling.
 
 **Schema**
 - Elke week heeft een kleur:
   - **groen**: op koers (90% van de kilometers en de lange loop gehaald);
-  - **oranje**: bijna (70% of meer);
+  - **oranje, te veel**: meer dan 15% te veel kilometers, of een lange loop die minstens 3 km en 20% te lang was;
+  - **oranje, bijna**: 70% of meer;
   - **rood**: achter.
+- Het schema begint bij deze week. Eerdere weken staan bovenaan in één vak.
 - Tik op een week voor de dagen en je trainingen. Kies **Week aanpassen** om iets te veranderen.
-- **Ziek of een week gemist?** Zet de status op *Ziek* of *Gemist*. Die week telt dan niet mee. De app stelt daarna voor hoe je rustig terugkomt. Dat gaat pas in als jij op **Schema aanpassen** tikt, en je kunt het weer terugdraaien.
-- **Sportschool** telt mee als het aantal dagen dat je in de sportschool was. Dat staat los van je hardloopkilometers. Een loopbandtraining telt als hardlopen én als sportschooldag.
-
-- **Andere dag?** Bij *Week aanpassen* kies je of je rustig loopt op donderdag of vrijdag, en lang op zaterdag of zondag.
+- **De app doet soms een voorstel**: na ziekte, een gemiste week, een gemiste lange loop, veel te veel kilometers of een test die niet lukte. Er verandert pas iets als jij ja zegt, en je kunt het terugdraaien.
+- **Ziek of een week gemist?** Zet de status op *Ziek* of *Gemist*. Die week telt dan niet mee.
+- **Sportschool** telt mee als het aantal dagen dat je in de sportschool was. Een loopbandtraining telt als hardlopen én als sportschooldag.
+- **Andere dag?** Je vaste loopdagen kies je bij *Meer → Instellingen*. Voor één week kies je ze bij *Week aanpassen*.
 - Heb je het schema één keer in Intervals.icu gezet, dan houdt de app die kalender daarna zelf bij.
 
-**Gepland en gelopen**
-Tik op een loop. Bovenaan zie je wat er gepland stond en of je blokken op tempo waren. Bij rustige loops zie je hoeveel procent je onder 145 bpm bleef.
+**Een training bekijken**
+Tik op een loop. Je ziet eerst wat opvalt en wat er gepland stond, daarna de grafieken. De technische gegevens staan onderaan in vakken die je open kunt tikken. Bij rustige lopen zie je hoeveel procent je rond of onder je grens bleef. Twee slagen erboven telt nog als rustig.
 
 **Gels en drinken**
 Open een loop van 15 km of meer en vul in wat je nam en hoe je maag reageerde. Vanaf 18 januari vraagt de app er zelf naar.
@@ -116,38 +120,34 @@ Open een loop van 15 km of meer en vul in wat je nam en hoe je maag reageerde. V
 **Wedstrijdplan**
 Tik op het aantal dagen tot de marathon, of op *Wedstrijdplan* bij Schema. Je vindt er tussentijden, gels, een plan voor als het tegenzit en een polsbandje om te printen.
 
+**Voortgang**
+- Bovenaan je kilometers en je voorspelde marathontijd.
+- Grafieken van je kilometers per week, je langste loop per week en je tempo. Tik op een staaf of punt voor de getallen.
+- Onderaan staan *Toen en nu*, *Hier werk je naartoe* en *Behaald*. Tik erop om ze te openen.
+
+**Hoe de voorspelling werkt**
+- Elke loop van 10 km of langer wordt omgerekend naar 42,2 km met de formule van Riegel. De app laat je beste tijd zien en de beste van de laatste 6 weken.
+- Bij een test telt alleen het snelle stuk, zonder in- en uitlopen.
+- Alleen een **test of wedstrijd** geeft een eerlijk beeld. Komt de tijd uit een gewone training, dan staat dat erbij. De echte tijd is dan waarschijnlijk sneller.
+
 **Loopanalyse**
 Je vindt dit onder *Voortgang*. De app haalt de meetpunten van je lopen vanzelf op uit Intervals.icu. Voor lopen die daar niet staan, lees je het originele bestand in (FIT, of de zip van connect.garmin.com). Je mag er meer tegelijk kiezen.
 - De app koppelt elk bestand aan een loop die er al staat: zelfde dag, starttijd en afstand. Er komen nooit nieuwe lopen bij.
 - Bij twijfel kies je zelf de loop. Een bestand dat al is ingelezen, telt niet dubbel.
-- De meetpunten staan alleen op het toestel zelf.
+- De meetpunten staan alleen op het toestel zelf. Ze zitten wel in de back-up.
 - Bij elke loop zie je een controle: ontbrekende hartslag, korte uitschieters, stops en de afstand op de loopband. Wat niet klopt telt niet mee. Er wordt niets ingevuld.
 - **Hartslagdrift** vergelijkt de eerste en de tweede helft van rustige lopen vanaf 60 minuten. De eerste 10 minuten en stops tellen niet mee. Lopen met een sterk wisselend of te snel tempo vallen af, met uitleg. Wat rustig is, stel je zelf in.
 - De temperatuur kun je bij een loop zelf invullen, als mogelijke verklaring.
 - **Cadans en staplengte** vergelijkt per maand alleen stukken van 2 minuten met bijna hetzelfde tempo. De drie tempogroepen pas je zelf aan. Er is geen ideale cadans.
 - Bij elke loop staat één zin met wat opvalt en hoe zeker dat is.
-- Onder *Export en back-up* sla je een tabel op of maak je een back-up. Die zet je op een ander toestel terug.
 
-**Voortgang**
-- Grafieken van je kilometers per week, je langste loop per week en je tempo-ontwikkeling.
-- Tik op een staaf of punt voor de getallen.
-- Onderaan staat waarop de voorspelling is gebaseerd. Daar zie je welke wedstrijden en lange lopen meetellen en hoe zwaar.
-
-**Hoe de voorspelling werkt**
-- **Wedstrijden** worden omgerekend naar 42,2 km met de bekende formule van Riegel.
-- **Lange lopen** van 18 km of meer uit de laatste 6 weken tellen ook mee, als er een hartslag bij staat. Je tempo wordt omgerekend naar het tempo bij marathon-inspanning: een hartslag van ongeveer 148, op basis van je maximale hartslag van 174 en je rusthartslag van 42.
-- Hoe recenter en hoe langer de loop, hoe zwaarder hij meetelt.
-- In het begin is de voorspelling vooral gebaseerd op je halve marathon. Die omrekening is aan de voorzichtige kant. Met elke lange loop met hartslag wordt de voorspelling preciezer.
-
-**Back-up**
-Ga in **Meer** naar *Back-up en export*. Daar kun je:
-- **Back-up downloaden**: hiermee zet je later alles terug;
-- **Trainingen voor Excel** en **Schema voor Excel** downloaden.
-
-Op elke export staat "Eigenaar: Daniël Brandwijk" met de datum. Bewaar eens per maand een back-up in je OneDrive.
-
-**Instellingen**
-In **Meer** pas je je maximale hartslag, rusthartslag en doeltijd aan.
+**Meer**
+- **Instellingen**: je doeltijd, je grens voor rustig lopen, je vaste loopdagen en je maximale hartslag.
+- **Koppelingen**: synchroniseren, Garmin, het schema op je horloge en in je agenda.
+- **Back-up**: alles in één bestand, ook de meetpunten van de Loopanalyse. Bewaar er eens per maand een in je OneDrive. Oude back-ups kun je ook nog terugzetten.
+- **Overzicht en Excel**: een overzicht op A4 en je gegevens voor Excel. Op elke export staan je naam en de datum.
+- **Uitleg van kleuren en woorden**: wat drempel, HRV, vorm en andere woorden betekenen.
+- **Schema terugzetten**: zet deze week en alle weken daarna terug naar het oorspronkelijke schema. Je kunt dat terugdraaien.
 
 ---
 

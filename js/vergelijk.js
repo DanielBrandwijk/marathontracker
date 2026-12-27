@@ -3,7 +3,7 @@ import * as store from './store.js';
 import * as plan from './plan.js';
 import { build, P } from './workouts.js';
 import { riegel } from './prognose.js';
-import { EASY_HR } from './check.js';
+import { MARGE_HR } from './check.js';
 import { mondayOf, daysBetween, fmtKm, fmtPace, fmtDur, esc } from './util.js';
 
 const QUAL = ['DR', 'IV', 'MT', 'MAX'];
@@ -98,13 +98,28 @@ export function findBlocks(s, { count, sec, km, gap = 0, last = false }) {
 }
 
 // ---- beoordeling ----
+/** Lopen die bij dezelfde training horen: zelfde dag, met hooguit anderhalf uur ertussen. Het horloge kan een training in delen opslaan. */
+export function delen(a, all = store.all('act')) {
+  const min = (x) => (/^\d\d:\d\d/.test(x.time || '') ? Number(x.time.slice(0, 2)) * 60 + Number(x.time.slice(3, 5)) : null);
+  if (min(a) == null) return [a];
+  const dag = all.filter((x) => x.category === 'run' && x.date === a.date && min(x) != null).sort((x, y) => min(x) - min(y));
+  const groepen = [];
+  for (const x of dag) {
+    const g = groepen[groepen.length - 1], v = g && g[g.length - 1];
+    if (v && min(x) - (min(v) + (v.durationSec || 0) / 60) <= 90) g.push(x); else groepen.push([x]);
+  }
+  return groepen.find((g) => g.some((x) => x.id === a.id)) || [a];
+}
+
 // Geeft { p, kind:'blokken'|'rustig', code, label, text, rows[], extra[] }.
 export function compare(a, s = null, all) {
   const p = planFor(a, all);
   if (!p) return null;
-  const extra = [];
+  const extra = [], EASY_HR = plan.easyHr(), grens = EASY_HR + MARGE_HR;
   const over = longOver(a, all);
-  const diff = a.distanceKm - p.km;
+  const stuk = delen(a, all), samen = stuk.reduce((t, x) => t + (x.distanceKm || 0), 0);
+  if (stuk.length > 1) extra.push({ code: 'info', t: `Je horloge sloeg deze training op in ${stuk.length} delen, samen ${fmtKm(samen, 1)} km.` });
+  const diff = samen - p.km;
   if (over) extra.push({ code: 'warn', t: `${fmtKm(over.over, 0)} km langer dan gepland. Dat kost dagen extra herstel. Houd de volgende loop kort en rustig.` });
   else if ((p.w.status || 'normaal') === 'normaal' && diff < -Math.max(1.5, p.km * 0.2)) extra.push({ code: 'warn', t: `${fmtKm(-diff, 1)} km korter dan gepland. Haal het niet in; ga gewoon verder met het schema.` });
 
@@ -114,17 +129,17 @@ export function compare(a, s = null, all) {
     let share = null;
     if (s && s.hr && s.time) {
       let ok = 0, tot = 0;
-      for (let i = 1; i < s.time.length; i++) { const dt = Math.min(10, s.time[i] - s.time[i - 1]); if (s.hr[i] > 40 && dt > 0) { tot += dt; if (s.hr[i] < EASY_HR) ok += dt; } }
+      for (let i = 1; i < s.time.length; i++) { const dt = Math.min(10, s.time[i] - s.time[i - 1]); if (s.hr[i] > 40 && dt > 0) { tot += dt; if (s.hr[i] < grens) ok += dt; } }
       if (tot) share = ok / tot;
     }
     if (share != null) {
       const pc = Math.round(share * 100);
       const code = pc >= 80 ? 'good' : pc >= 50 ? 'warn' : 'bad';
       return { p, kind: 'rustig', code, label: `${pc}% rustig`, extra, rows: [],
-        text: pc >= 80 ? `Je bleef ${pc}% van de tijd onder ${EASY_HR} bpm. Precies de bedoeling.` : `Je bleef ${pc}% van de tijd onder ${EASY_HR} bpm. Streef naar minstens 80%: begin langzamer en wandel even als je hartslag te hoog wordt.` };
+        text: pc >= 80 ? `Je bleef ${pc}% van de tijd rond of onder ${EASY_HR} bpm. Precies de bedoeling.` : `Je bleef ${pc}% van de tijd rond of onder ${EASY_HR} bpm. Streef naar minstens 80%: begin langzamer en wandel even als je hartslag te hoog wordt.` };
     }
     if (a.avgHr) {
-      const ok = a.avgHr < EASY_HR;
+      const ok = a.avgHr < grens;
       return { p, kind: 'rustig', code: ok ? 'good' : 'warn', label: ok ? 'Rustig gebleven' : 'Te hard', extra, rows: [], text: `Gemiddeld ${Math.round(a.avgHr)} bpm; gepland was onder ${EASY_HR}.` };
     }
     return { p, kind: 'rustig', code: extra.length ? 'warn' : 'good', label: 'Gelopen', extra, rows: [], text: 'Er is geen hartslag bekend van deze loop.' };
@@ -141,7 +156,7 @@ export function compare(a, s = null, all) {
   const head = `${count > 1 ? count + '×' : ''}${size} ${NAME[z]}${tgt ? ` op ${goal}` : ''}`;
   if (!found) return { p, kind: 'blokken', code: 'now', label: 'Gelopen', head, extra, rows: [], text: 'Zonder meetpunten per seconde kan de app de blokken niet nakijken.' };
   if (z === 'MAX') {
-    if (!found.length) return { p, kind: 'blokken', code: 'warn', label: 'Niet gevonden', head, extra, rows: [], text: `Deze loop was te kort voor de test van ${size}.` };
+    if (!found.length) return { p, kind: 'blokken', code: 'warn', label: 'Niet gevonden', head, extra, rows: [], text: stuk.length > 1 ? `Geen van de delen is ${size} lang. Daarom telt dit niet als test.` : `Deze loop was te kort voor de test van ${size}.` };
     const b = found[0];
     return { p, kind: 'blokken', code: 'good', label: fmtDur(b.sec), head, extra, rows: [{ ...b, n: 1, st: 'ok' }], text: `Je snelste ${size}: ${fmtDur(b.sec)}. Omgerekend naar de marathon is dat ${fmtDur(riegel(b.sec, b.km))}.` };
   }

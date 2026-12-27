@@ -1,4 +1,4 @@
-// Reservekopie van de loopanalyse: meetpunten, koppelingen, temperaturen en instellingen in één ingepakt bestand.
+// Back-up als ingepakt bestand. Voor de loopanalyse: meetpunten, koppelingen, temperaturen en instellingen.
 const SOORT = 'marathontracker-loopanalyse';
 const KOLOMMEN = ['t', 'afstand', 'hs', 'snelheid', 'hoogte', 'cad', 'temp'];
 const fout = () => new Error('Dit is geen back-up van de loopanalyse.');
@@ -17,20 +17,28 @@ function naarKolom(s) {
 }
 const door = async (data, stroom) => new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(stroom)).arrayBuffer());
 
-/** lopen: [{ ...gegevens, punten }]. Geeft de bytes van het bestand. */
-export async function maak(lopen, instellingen) {
-  const data = {
-    soort: SOORT, versie: 1, gemaakt: new Date().toISOString(), instellingen,
-    lopen: lopen.map(({ punten, controle, ...rest }) => ({ ...rest, punten: Object.fromEntries(KOLOMMEN.map((k) => [k, naarTekst(punten[k])])) }))
-  };
-  return door(new TextEncoder().encode(JSON.stringify(data)), new CompressionStream('gzip'));
-}
-
-/** Leest en controleert een back-up. */
-export async function lees(buf) {
+/** Gegevens naar een ingepakt bestand en terug (een gewoon JSON-bestand mag ook). */
+export const inpakken = (data) => door(new TextEncoder().encode(JSON.stringify(data)), new CompressionStream('gzip'));
+export async function uitpakken(buf) {
   const b = new Uint8Array(buf);
+  return JSON.parse(new TextDecoder().decode(b[0] === 0x1f && b[1] === 0x8b ? await door(b, new DecompressionStream('gzip')) : b));
+}
+export const isLoopanalyse = (j) => !!j && j.soort === SOORT;
+
+/** lopen: [{ ...gegevens, punten }]. */
+export const gegevens = (lopen, instellingen) => ({
+  soort: SOORT, versie: 1, gemaakt: new Date().toISOString(), instellingen,
+  lopen: lopen.map(({ punten, controle, ...rest }) => ({ ...rest, punten: Object.fromEntries(KOLOMMEN.map((k) => [k, naarTekst(punten[k])])) }))
+});
+export const maak = (lopen, instellingen) => inpakken(gegevens(lopen, instellingen));
+
+/** Leest en controleert een back-up van de loopanalyse. */
+export async function lees(buf) {
   let j;
-  try { j = JSON.parse(new TextDecoder().decode(b[0] === 0x1f && b[1] === 0x8b ? await door(b, new DecompressionStream('gzip')) : b)); } catch (e) { throw fout(); }
+  try { j = await uitpakken(buf); } catch (e) { throw fout(); }
+  return controleer(j);
+}
+export function controleer(j) {
   if (!j || j.soort !== SOORT || !Array.isArray(j.lopen)) throw fout();
   if (j.versie !== 1) throw new Error('Deze back-up is van een nieuwere versie van de app.');
   const tekst = (x) => typeof x === 'string' && x.length < 100, getal = (x) => (typeof x === 'number' && isFinite(x) ? x : null);
@@ -50,7 +58,7 @@ export async function lees(buf) {
   const tempo = (v) => getal(v) != null && v >= 180 && v <= 720;
   const groepen = {};
   for (const k of ['rustig', 'duur', 'marathon']) if (i.groepen && tempo(i.groepen[k])) groepen[k] = i.groepen[k];
-  return { lopen, instellingen: { temps, grens: tempo(i.grens) ? i.grens : null, groepen: Object.keys(groepen).length === 3 ? groepen : null } };
+  return { lopen, instellingen: { temps, grens: tempo(i.grens) ? i.grens : null, groepen: Object.keys(groepen).length ? groepen : null } };
 }
 
 /**

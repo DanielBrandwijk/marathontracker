@@ -1,13 +1,15 @@
-// Schema dat meebeweegt: na ziekte, een gemiste week of een gemiste lange loop doet de app een voorstel. Jij beslist.
+// Schema dat meebeweegt: na ziekte, een gemiste week, veel te veel kilometers of een mislukte test doet de app een voorstel. Jij beslist.
 import * as store from './store.js';
 import * as plan from './plan.js';
-import { checks } from './check.js';
+import { checks, warning } from './check.js';
+import { planFor, delen } from './vergelijk.js';
 import { todayISO, addDays, mondayOf, daysBetween, fmtDate, fmtKm, esc } from './util.js';
 
 const RUST = 'Rustig ≤145 bpm';
 const half = (v) => Math.round(v * 2) / 2;
 const LOST = ['ziek', 'gemist'];
-const FIELDS = ['status', 'woT', 'wo', 'vrT', 'dov', 'langT', 'lang'];
+const FIELDS = ['status', 'woT', 'wo', 'vrT', 'dov', 'langT', 'lang', 'gym', 'focus', 'dovDag', 'langDag'];
+const VOLUIT = /voluit/i;
 
 const longestIn = (acts, from, to) => acts.filter((a) => a.category === 'run' && a.date >= from && a.date <= to).reduce((m, a) => Math.max(m, a.distanceKm || 0), 0);
 
@@ -26,6 +28,14 @@ function easeWeek(w, f, today) {
   const n = { ...w };
   if (addDays(w.start, 2) >= today && w.wo) { n.wo = half(Math.max(5, w.wo * f)); n.woT = RUST; }
   if (addDays(w.start, 4) >= today && w.dov) { n.dov = half(Math.max(4, w.dov * f)); n.vrT = RUST; }
+  return n;
+}
+// Een lichtere week na veel te veel kilometers. Een test blijft staan.
+function lichter(w, today) {
+  const n = { ...w };
+  if (addDays(w.start, 2) >= today && w.wo && !VOLUIT.test(w.woT || '')) { n.wo = half(Math.max(5, w.wo * 0.8)); n.woT = RUST; }
+  if (addDays(w.start, plan.dovDag(w) === 'do' ? 3 : 4) >= today && w.dov) { n.dov = half(Math.max(4, w.dov * 0.8)); n.vrT = RUST; }
+  if (addDays(w.start, 5) >= today && w.lang >= 14 && !VOLUIT.test(w.langT || '')) n.lang = half(w.lang * 0.85);
   return n;
 }
 function diff(before, after) {
@@ -60,8 +70,48 @@ function comeback(weeks, i, n, base, today) {
 
 const decided = (key) => store.get('adjust-' + key);
 
+// ---------- testen die niet lukten ----------
+/** Stond er in deze week een test die niet gelukt is? Geeft de test, of null. */
+export function testGemist(w, acts, today = todayISO()) {
+  if ((w.status || 'normaal') !== 'normaal' || plan.raceIn(w)) return null;
+  const t = plan.testIn(w), date = t && addDays(w.start, t.off);
+  if (!t || date >= today) return null;
+  const min = t.testKm * 0.97;
+  const lukte = acts.some((a) => a.category === 'run' && a.date >= w.start && ((a.test && a.test.km >= min)
+    || (a.date <= plan.weekEnd(w) && a.test === undefined && a.distanceKm >= min && (a.type === 'Wedstrijd' || (planFor(a, acts) || {}).slot === t.slot))));
+  return lukte ? null : { ...t, date, naam: t.testKm > 21 ? 'de halve marathon' : `${t.testKm} km` };
+}
+export function testZin(w, acts, today = todayISO()) {
+  const t = testGemist(w, acts, today);
+  return t ? `De test van ${t.naam} is niet gelukt: de app vindt geen stuk van die lengte.` : '';
+}
+function testVoorstel(weeks, acts, today) {
+  for (const w of weeks) {
+    const t = testGemist(w, acts, today), key = 'test-' + w.start;
+    if (!t || daysBetween(t.date, today) > 28 || decided(key)) continue;
+    // Eerste week waar de test in past: niet vlak voor een andere test en niet in een week die net lichter is gemaakt.
+    const nieuw = weeks.find((x) => {
+      const d = addDays(x.start, t.off);
+      if (d <= today || daysBetween(today, d) > 14 || (x.status || 'normaal') !== 'normaal' || plan.raceIn(x) || ['Taper', 'Race', 'Rotterdam'].includes(x.fase) || plan.testIn(x)) return false;
+      const volgende = plan.volgendeTest(d);
+      return !(volgende && daysBetween(d, volgende.date) < 14) && !store.all('adjust').some((r) => r.yes && !r.undone && r.changes.some((c) => c.start === x.start));
+    });
+    if (!nieuw) continue;
+    const dag = fmtDate(addDays(nieuw.start, t.off), { weekday: false }), l = acts.filter((a) => a.category === 'run' && a.date === t.date), n = l.length ? delen(l[0], acts).length : 0;
+    // De lange loop wordt evenveel korter als de test langer is: zo blijft de week even zwaar.
+    const korter = t.slot === 'wo' && nieuw.lang >= 14 && !VOLUIT.test(nieuw.langT || '') ? Math.max(0, w.wo - nieuw.wo) : 0;
+    const change = diff(nieuw, { ...nieuw, ...(t.slot === 'wo' ? { woT: w.woT, wo: w.wo, ...(korter ? { lang: nieuw.lang - korter } : {}) } : { langT: w.langT, lang: w.lang }) });
+    if (!change) continue;
+    return { key, title: `Test van ${t.naam} niet gelukt`, why: `Op ${fmtDate(t.date, { weekday: false })} stond er een test. De app vindt die dag geen stuk van ${fmtKm(t.testKm)} km achter elkaar.${n > 1 ? ` Je horloge sloeg de training op in ${n} delen.` : ''} Met een test weet je of je doeltijd past. Je kunt hem op ${dag} alsnog lopen.${korter ? ` Je lange loop wordt die week ${fmtKm(korter)} km korter, zodat de week niet zwaarder wordt.` : ''}`,
+      note: 'Loop de afstand aan één stuk en sla de training pas op na het uitlopen.', yes: `Zet op ${dag}`, changes: [change] };
+  }
+  return null;
+}
+
 // Het voorstel van dit moment, of null. { key, title, why, note, changes[] }
 export function proposal(today = todayISO()) {
+  const klacht = warning(today);
+  if (klacht && klacht.level === 'bad') return null; // eerst laten nakijken
   const weeks = plan.weeks();
   const i = weeks.findIndex((w) => today >= w.start && today <= plan.weekEnd(w));
   if (i < 0) return null;
@@ -71,9 +121,9 @@ export function proposal(today = todayISO()) {
   const isLost = (w) => w && LOST.includes(w.status);
   const race = plan.raceIn(cur);
 
-  // 1. Ziek gemeld bij "Hoe voel je je", maar de week staat nog op normaal.
+  // 1. Ziek gemeld bij Bijzonderheden, maar de week staat nog op normaal.
   if (!race && (cur.status || 'normaal') === 'normaal') {
-    const sick = checks().find((c) => c.date <= today && daysBetween(c.date, today) <= 1 && (c.complaints || []).includes('ziek'));
+    const sick = checks().find((c) => c.date <= today && !c.voorbij && daysBetween(c.date, today) <= 1 && (c.complaints || []).includes('ziek'));
     const key = 'ziek-' + cur.start;
     if (sick && !decided(key)) {
       return { key, title: 'Je bent ziek: week op pauze?', why: 'Je gaf aan dat je verkouden of ziek bent. Zet deze week op Ziek. De geplande lopen vervallen dan en de week telt niet mee.',
@@ -116,8 +166,28 @@ export function proposal(today = todayISO()) {
       for (const w of weeks.slice(i, i + 4)) { if (plan.raceIn(w) || w.fase === 'Rotterdam') break; const c = capLong(w, Math.max(p * 1.15, p + 3)); p = Math.max(p, c.lang); const d = diff(w, c); if (d) changes.push(d); }
       if (changes.length) return { key: lng, title: 'Lange loop gemist', why: `Vorige week stond er ${fmtKm(prev.lang)} km, je langste was ${fmtKm(st.longest)} km. De sprong naar deze week wordt dan te groot.`, note: 'De app verdeelt de opbouw opnieuw, met hooguit 15% of 3 km erbij per week.', changes };
     }
+
+    // 4. Vorige week veel meer gelopen dan gepland. Is deze week al lichter (herstelweek), dan is dat genoeg.
+    const over = plan.teVeel(prev, st), veel = 'teveel-' + prev.start;
+    if (over && !decided(veel) && (cur.status || 'normaal') === 'normaal' && plan.target(cur) > t * 0.85) {
+      const d = diff(cur, lichter(cur, today));
+      if (d) return { key: veel, title: 'Voorstel: deze week iets lichter', why: `Vorige week liep je ${fmtKm(st.km)} km. Er stond ${fmtKm(t)} km.${over.lang ? ` Je lange loop was ${fmtKm(over.lang)} km langer dan gepland.` : ''} Met een lichtere week krijgen je spieren en pezen tijd om bij te komen.`,
+        note: 'Stop bij de volgende lange loop op de geplande afstand.', changes: [d] };
+    }
   }
-  return null;
+
+  // 5. Een test uit het schema is niet gelukt.
+  // Bij een klacht nu geen test voorstellen.
+  return klacht ? null : testVoorstel(weeks, acts, today);
+}
+
+/** Zet deze en de komende weken terug naar het oorspronkelijke schema. Terugdraaien kan. Geeft het aantal veranderde weken. */
+export function herstel(today = todayISO()) {
+  const changes = plan.weeks().filter((w) => plan.weekEnd(w) >= today).map((w) => { const d = plan.defaultFor(w.start); return d && diff(w, { ...w, dovDag: null, langDag: null, ...d }); }).filter(Boolean);
+  if (!changes.length) return 0;
+  store.putMany([{ id: 'adjust-herstel-' + Date.now().toString(36), kind: 'adjust', date: today, yes: true, title: 'Schema teruggezet', changes },
+    ...changes.map((c) => ({ ...store.get(c.id), ...c.after }))]);
+  return changes.length;
 }
 
 const LABEL = { woT: 'wo', wo: 'wo', vrT: 'vr', dov: 'vr', langT: 'lang', lang: 'lang' };
@@ -127,7 +197,7 @@ function changeHtml(c) {
   if (c.after.status && Object.keys(c.after).length === 1) return `<li><b>Week van ${esc(fmtDate(c.start, { weekday: false }))}</b><span>Status wordt ${esc(plan.STATUS[c.after.status].toLowerCase())}</span></li>`;
   const slots = [...new Set(Object.keys(c.after).map((k) => LABEL[k]).filter(Boolean))];
   const G = { wo: ['Woensdag', 'woT', 'wo'], vr: ['Rustige loop', 'vrT', 'dov'], lang: ['Lange loop', 'langT', 'lang'] };
-  const t = (x, [, tx, km], full) => `${fmtKm(x[km])} km${full ? ' ' + esc((x[tx] || '').replace(/^Rustig ≤145 bpm$/, 'rustig')) : ''}`;
+  const t = (x, [, tx, km], full) => `${fmtKm(x[km])} km${full ? ' ' + esc(plan.toon((x[tx] || '').replace(/^Rustig ≤145 bpm$/, 'rustig'))) : ''}`;
   return `<li><b>Week van ${esc(fmtDate(c.start, { weekday: false }))}</b>${slots.map((s) => { const full = b[G[s][1]] !== a[G[s][1]]; return `<span>${G[s][0]}: <s>${t(b, G[s], full)}</s> → <b>${t(a, G[s], full)}</b></span>`; }).join('')}</li>`;
 }
 

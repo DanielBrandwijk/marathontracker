@@ -25,9 +25,9 @@ export function linkHtml() {
   return `<a class="card cardlink" href="#/migraine"><h2>Migraine</h2><p class="muted">${l.length ? `${n}× in de laatste 30 dagen` : 'Noteer wanneer je het had'} →</p></a>`;
 }
 
-export function openForm(id) {
+export function openForm(id, datum) {
   const src = id ? store.get(id) : null;
-  const a = src || { date: todayISO(), ernst: 2 };
+  const a = src || { date: datum || todayISO(), ernst: 2 };
   ui.openSheet(`<h2>${src ? 'Migraine aanpassen' : 'Migraine noteren'}</h2><form id="migForm" novalidate>
       <label class="field"><span>Datum</span><input type="date" name="date" max="${todayISO()}" value="${esc(a.date)}"></label>
       <fieldset class="field"><legend>Hoe zwaar?</legend><div class="seg">${Object.entries(ERNST).map(([k, t]) => `<label><input type="radio" name="ernst" value="${k}" ${String(a.ernst) === k ? 'checked' : ''}><span>${t}</span></label>`).join('')}</div></fieldset>

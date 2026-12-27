@@ -16,7 +16,7 @@ const DEFAULT = {
   id: 'fitness', kind: 'fitness', kmWeek: 25, gymWeek: 3, focus: 'Fit blijven, sterker worden en gezond gewicht houden.',
   days: [
     { k: 'kracht', t: '20\' crosstrainer + bovenlichaam' }, { k: 'rust', t: '' }, { k: 'kwaliteit', t: 'Bijvoorbeeld 5×1 km of 20\' tempo' },
-    { k: 'krachtB', t: 'Lunges, step-ups, kuitheffen, core' }, { k: 'rustig', t: '6–8 km onder 145 bpm' }, { k: 'vrij', t: '' }, { k: 'lang', t: '10–14 km rustig' }
+    { k: 'krachtB', t: 'Lunges, step-ups, kuitheffen, core' }, { k: 'rustig', t: '6–8 km rustig' }, { k: 'vrij', t: '' }, { k: 'lang', t: '10–14 km rustig' }
   ]
 };
 export const settings = () => store.get('fitness') || DEFAULT;
@@ -29,7 +29,7 @@ export function dayRows(start, weekActs = []) {
     const date = addDays(start, i);
     const done = RUN.includes(d.k) ? weekActs.some((a) => a.date === date && a.category === 'run')
       : GYM.includes(d.k) ? weekActs.some((a) => a.date === date && a.category === 'gym') : false;
-    return { d: DAGEN[i], date, done, t: KINDS[d.k] + (d.t ? ': ' + d.t : ''), hr: RUN.includes(d.k) && d.k !== 'kwaliteit' ? 'Rustig: onder 145 bpm' : '' };
+    return { d: DAGEN[i], date, done, t: KINDS[d.k] + (d.t ? ': ' + d.t : ''), hr: RUN.includes(d.k) && d.k !== 'kwaliteit' ? `Rustig: onder ${plan.easyHr()} bpm` : '' };
   });
 }
 export const todayRow = (today) => dayRows(mondayOf(today)).find((r) => r.date === today);

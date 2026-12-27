@@ -8,9 +8,10 @@ import { meet, oordeel, verloop, GRENS, INLOPEN } from './drift.js';
 import * as charts from './charts.js';
 import { GROEPEN, stukken, gemiddelde, perMaand, MIN_STUKKEN } from './cadans.js';
 import { vatSamen } from './looptekst.js';
+import { mtSec } from './plan.js';
 import * as backup from './loopbackup.js';
 import * as meethaal from './meethaal.js';
-import { fmtDate, fmtKm, fmtDur, fmtPace, fmtNL, fromISO, mondayOf, addDays, todayISO, MAANDEN, parseNum, parseDur, toCSV, downloadFile, esc } from './util.js';
+import { fmtDate, fmtKm, fmtDur, fmtPace, fmtNL, fromISO, mondayOf, addDays, todayISO, MAANDEN, parseNum, parseDur, toCSV, downloadFile, esc, vouw } from './util.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 let ui = null;
@@ -114,7 +115,9 @@ export function bevindingen(a, x) {
   return uit;
 }
 // ---------- hartslagdrift ----------
-const grens = () => meethaal.meta().grens || GRENS;
+// Volgt je doeltijd: altijd iets langzamer dan je marathontempo, tenzij je zelf iets kiest.
+const raceTempo = () => mtSec() + 1;
+const grens = () => meethaal.meta().grens || Math.max(GRENS, Math.ceil((raceTempo() + 9) / 5) * 5);
 const temps = () => meethaal.meta().temps || {};
 const pct = (v) => (Math.abs(v) < 0.05 ? '0' : (v > 0 ? '+' : '−') + fmtKm(Math.abs(v), 1)) + '%';
 const getal2 = (v) => v.toLocaleString('nl-NL', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -124,19 +127,18 @@ const klim = (a, x) => (a.indoor || x.binnen ? null : a.ascent ?? x.stijging ?? 
 function driftHtml(a, x) {
   const o = velOordeel(a, x);
   if (o.code === 'kort') return '';
-  if (!o.kan) return `<section class="card"><h2>Hartslagdrift</h2><p>Deze loop telt niet mee.</p><p class="muted">${esc(o.reden)}</p></section>`;
+  if (!o.kan) return `${vouw('drift', 'Hartslagdrift', 'telt niet mee', `<p>${esc(o.reden)}</p>`)}`;
   const m = x.controle.maten, f = schaal(a, x).f, [h1, h2] = m.helften, band = a.indoor || x.binnen, zelf = temps()[a.id], hoogte = klim(a, x);
   const zin = o.drift >= 1 ? 'Je hartslag was in de tweede helft hoger voor hetzelfde tempo.' : o.drift <= -1 ? 'Je hartslag was in de tweede helft lager voor hetzelfde tempo.' : 'Je hartslag bleef in beide helften ongeveer gelijk voor hetzelfde tempo.';
   const rij = (t, w) => `<tr><td>${t}</td><td class="num">${w(h1)}</td><td class="num">${w(h2)}</td></tr>`;
-  return `<section class="card"><div class="card-head"><h2>Hartslagdrift</h2><strong class="driftgetal">${pct(o.drift)}</strong></div>
-    <p>${zin} Eén loop zegt weinig, kijk vooral naar de <a class="link" href="#/loopanalyse">trend</a>.</p>
+  return vouw('drift', 'Hartslagdrift', pct(o.drift), `<p>${zin} Eén loop zegt weinig, kijk vooral naar de <a class="link" href="#/loopanalyse">trend</a>.</p>
     <figure class="driftfig"><figcaption>Meters per hartslag</figcaption><div class="chart" id="drLoop"></div><p class="muted small">Horizontaal: minuten. De eerste 10 minuten (grijs) en stops tellen niet mee.</p></figure>
     <div class="tbl-wrap"><table><thead><tr><th></th><th class="num">1e helft</th><th class="num">2e helft</th></tr></thead><tbody>
       ${rij('Tempo per km', (h) => fmtPace(1000 / (h.v * f)))}${rij('Hartslag', (h) => fmtKm(h.hs, 0))}${band || h1.stijging == null ? '' : rij('Klimmeters', (h) => h.stijging + ' m')}</tbody></table></div>
     <h3>Mogelijke verklaring</h3>
     ${band ? '' : `<p class="muted">Klimmeters in totaal: ${hoogte == null ? 'onbekend' : Math.round(hoogte) + ' m'}. Meer klimmen in één helft verandert de uitkomst.</p>`}
     <label class="field"><span>Temperatuur in °C</span><input type="text" inputmode="decimal" id="drTemp" value="${zelf != null ? String(zelf).replace('.', ',') : m.temp != null ? m.temp : ''}" placeholder="Onbekend"></label>
-    <p class="muted small">${zelf == null && m.temp != null ? 'Dit komt van je horloge. Dat meet om je pols vaak te warm. ' : ''}Bij warm weer loopt je hartslag vaak meer op.</p></section>`;
+    <p class="muted small">${zelf == null && m.temp != null ? 'Dit komt van je horloge. Dat meet om je pols vaak te warm. ' : ''}Bij warm weer loopt je hartslag vaak meer op.</p>`);
 }
 async function tekenLoop(a, x) {
   const el = document.getElementById('drLoop');
@@ -196,7 +198,8 @@ function tekenTrend({ mee }) {
 }
 
 // ---------- cadans ----------
-const groepen = () => { const g = meethaal.meta().groepen || {}; return GROEPEN.map((x) => ({ ...x, tempo: g[x.id] || x.tempo })); };
+const standaard = (x) => (x.id === 'marathon' ? raceTempo() : x.tempo);
+const groepen = () => { const g = meethaal.meta().groepen || {}; return GROEPEN.map((x) => ({ ...x, tempo: g[x.id] || standaard(x) })); };
 const isBand = (a, x) => !!(a.indoor || x.binnen);
 const stukVan = (a, x, tempo) => (x.controle && x.controle.vak && x.controle.vak.factor ? stukken(x.controle.vak, tempo, schaal(a, x).f) : []);
 const keuze = { groep: 'duur', band: false };
@@ -245,6 +248,7 @@ function koppelCadans(view, opnieuw) {
     for (const g of GROEPEN) { const s = e.target.elements[g.id].value.trim(), v = /^\d{1,2}:[0-5]\d$/.test(s) ? parseDur(s) : null; if (!v || v < 180 || v > 720) return mis(`Vul bij ${g.naam} een tempo in zoals 5:41, tussen 3:00 en 12:00.`); nieuw[g.id] = v; }
     const l = Object.values(nieuw).sort((p, q) => p - q);
     if (l[1] - l[0] < 6 || l[2] - l[1] < 6) return mis('Laat tussen de groepen minstens 6 seconden verschil.');
+    for (const g of GROEPEN) if (nieuw[g.id] === standaard(g)) delete nieuw[g.id]; // volgt dan je doeltijd
     meethaal.zetMeta({ groepen: nieuw }); if (document.activeElement) document.activeElement.blur(); ui.toast('Opgeslagen'); return opnieuw();
   });
 }
@@ -252,10 +256,10 @@ function cadansLoopHtml(a, x) {
   const vk = x.controle.vak;
   if (!vk || !vk.factor) return '';
   const r = groepen().map((g) => ({ g, m: gemiddelde(stukVan(a, x, g.tempo)) }));
-  return `<section class="card"><h2>Cadans en staplengte</h2>${r.some((y) => y.m) ? `<div class="tbl-wrap"><table><thead><tr><th>Tempo</th><th class="num">Stappen/min</th><th class="num">Staplengte</th><th class="num">Minuten</th></tr></thead><tbody>
+  return vouw('cadans', 'Cadans en staplengte', `${Math.round(vk.gemiddeld * vk.factor)} per minuut`, `${r.some((y) => y.m) ? `<div class="tbl-wrap"><table><thead><tr><th>Tempo</th><th class="num">Stappen/min</th><th class="num">Staplengte</th><th class="num">Minuten</th></tr></thead><tbody>
     ${r.filter((y) => y.m).map(({ g, m }) => `<tr><td>${g.naam} ${fmtPace(g.tempo)}</td><td class="num">${Math.round(m.stappen)}</td><td class="num">${getal2(m.lengte)} m</td><td class="num">${m.n * 2}</td></tr>`).join('')}</tbody></table></div>`
     : '<p class="muted">Er zijn geen stukken van 2 minuten op het tempo van een van je groepen.</p>'}
-    <p class="muted small">Gemiddeld over de hele loop: ${Math.round(vk.gemiddeld * vk.factor)} stappen per minuut. ${isFit(x) ? '' : 'Via Intervals.icu kan dit iets lager uitvallen dan uit een Garmin-bestand.'}</p></section>`;
+    <p class="muted small">Gemiddeld over de hele loop: ${Math.round(vk.gemiddeld * vk.factor)} stappen per minuut. ${isFit(x) ? '' : 'Via Intervals.icu kan dit iets lager uitvallen dan uit een Garmin-bestand.'}</p>`);
 }
 
 // ---------- wat valt op ----------
@@ -285,14 +289,16 @@ function exportCsv(alle, opAct) {
   }
   downloadFile(`Loopanalyse ${todayISO()}.csv`, toCSV(rijen), 'text/csv;charset=utf-8');
 }
-async function maakBackup() {
+/** Het deel van de back-up met de meetpunten van dit toestel, of null als er niets is. */
+export async function voorBackup() {
   const l = await opslag.alles(), met = [];
   for (const x of l) { const p = await opslag.punten(x.id); if (p) met.push({ ...x, bron: isFit(x) ? 'fit' : 'icu', punten: p }); }
   const { temps: t, grens: gr, groepen: g } = meethaal.meta();
-  downloadFile(`Loopanalyse back-up ${todayISO()}.json.gz`, await backup.maak(met, { temps: t || {}, grens: gr || null, groepen: g || null }), 'application/gzip');
+  return met.length || t || gr || g ? backup.gegevens(met, { temps: t || {}, grens: gr || null, groepen: g || null }) : null;
 }
-async function zetTerug(file) {
-  const b = await backup.lees(await file.arrayBuffer()), bewaard = await opslag.alles();
+/** Zet dat deel terug. Geeft een zin met het resultaat. */
+export async function zetTerug(j) {
+  const b = backup.controleer(j), bewaard = await opslag.alles();
   const p = backup.plan(b.lopen, bewaard, (id) => { const a = store.get(id); return !!a && teltMee(a); });
   await opslag.bewaarAlles(p.terug.map(({ actId, ...fit }) => ({ fit: { ...fit, controle: meet(fit.punten, fit.pauzes) }, actId, weg: bewaard.filter((x) => x.actId === actId && x.id !== fit.id).map((x) => x.id) })));
   // Wat je op dit toestel zelf hebt ingevuld gaat voor.
@@ -300,42 +306,28 @@ async function zetTerug(file) {
   if (!m.grens && i.grens) nieuw.grens = i.grens;
   if (!m.groepen && i.groepen) nieuw.groepen = i.groepen;
   meethaal.zetMeta(nieuw); opslag.houVast();
-  return `${keer(p.terug.length, 'loop', 'lopen')} teruggezet.${p.al ? ` ${p.al} stonden er al.` : ''}${p.zonder ? ` ${p.zonder} overgeslagen, omdat die loop niet in de app staat.` : ''}`;
+  return `Meetpunten van ${keer(p.terug.length, 'loop', 'lopen')} teruggezet.${p.al ? ` ${p.al} stonden er al.` : ''}${p.zonder ? ` ${p.zonder} overgeslagen, omdat die loop niet in de app staat.` : ''}`;
 }
-let terugTekst = '';
-const bewaarHtml = (n) => `<section class="card"><h2>Export en back-up</h2>
-    <p>Deze gegevens staan alleen op dit toestel. Met een back-up zet je ze op een ander toestel, ook de temperaturen die je zelf invulde.</p>
-    <div class="stack">${n ? '<button class="btn btn-secondary btn-big" type="button" id="lbCsv">Tabel opslaan (CSV)</button><button class="btn btn-secondary btn-big" type="button" id="lbMaak">Back-up maken</button>' : ''}
-      <label class="btn btn-secondary btn-big filebtn">Back-up terugzetten<input type="file" id="lbTerug"></label></div>
-    <p role="status" class="muted">${esc(terugTekst)}</p></section>`;
-function koppelBewaren(view, alle, opAct, opnieuw) {
-  const csv = $('#lbCsv', view), mk = $('#lbMaak', view);
-  if (csv) csv.addEventListener('click', () => exportCsv(alle, opAct));
-  if (mk) mk.addEventListener('click', async () => {
-    mk.disabled = true; mk.textContent = 'Bezig…';
-    try { await maakBackup(); ui.toast('Back-up gemaakt'); } catch (e) { ui.toast('Back-up maken is niet gelukt'); }
-    mk.disabled = false; mk.textContent = 'Back-up maken';
-  });
-  $('#lbTerug', view).addEventListener('change', async (e) => {
-    const f = e.target.files[0]; e.target.blur();
-    if (!f) return;
-    try { terugTekst = await zetTerug(f); } catch (err) { terugTekst = /back-up/.test(err.message) ? err.message : 'Terugzetten is niet gelukt. Er is niets veranderd.'; }
-    ui.toast(terugTekst); opnieuw();
-  });
-}
+const bewaarHtml = (n) => `<section class="card"><h2>Bewaren</h2>
+    ${n ? '<button class="btn btn-secondary btn-big" type="button" id="lbCsv">Tabel opslaan (CSV)</button>' : ''}
+    <p class="muted">De meetpunten staan alleen op dit toestel. Ze zitten in de back-up bij <a class="link" href="#/meer/backup">Meer</a>.</p></section>`;
 
 /** Kaarten op de trainingspagina. */
-export async function bijTraining(el, a, nogHier) {
+export async function bijTraining(el, a, nogHier, opEl = null) {
   if (!el || !teltMee(a)) return;
   let x, opAct;
   try { const l = await opslag.alles(); if (!l.some((y) => y.actId === a.id)) return; for (let i = 0; i < l.length; i++) l[i] = await metControle(l[i]); opAct = new Map(l.map((y) => [y.actId, y])); x = opAct.get(a.id); } catch (e) { return; }
   if (!x || !x.controle || !nogHier() || !el.isConnected) return;
   const op = opvallend(a, x, lopen(), opAct);
-  el.innerHTML = `<section class="card"><h2>Wat valt op</h2><p>${esc(op.zin)}</p><p class="muted small">Zekerheid: ${op.zeker}. Reden: ${esc(op.reden)}.</p></section>
-    ${driftHtml(a, x)}${cadansLoopHtml(a, x)}<section class="card"><h2>Controle van de meting</h2><p class="muted small">Meetpunten uit ${isFit(x) ? 'je Garmin-bestand' : 'Intervals.icu'}.</p>
-    <ul class="fitlijst">${bevindingen(a, x).map((b) => `<li><div class="fitkop"><b>${b.kop}</b>${b.code === 'warn' ? '<span class="pill pill-warn">Let op</span>' : ''}</div><p class="muted">${esc(b.tekst)}</p></li>`).join('')}</ul>
-    ${isFit(x) ? '<p><button class="btn btn-ghost" type="button" data-los>Garmin-bestand loskoppelen</button></p>' : ''}</section>`;
-  tekenLoop(a, x).catch(() => {});
+  const bev = bevindingen(a, x), letOp = bev.filter((b) => b.code === 'warn').length;
+  if (opEl) opEl.innerHTML = `<section class="card"><h2>Wat valt op</h2><p>${esc(op.zin)}</p><p class="muted small">Zekerheid: ${op.zeker}. Reden: ${esc(op.reden)}.</p></section>`;
+  el.innerHTML = `${driftHtml(a, x)}${cadansLoopHtml(a, x)}${vouw('controle', 'Controle van de meting', letOp ? 'let op' : 'goed', `<p class="muted small">Meetpunten uit ${isFit(x) ? 'je Garmin-bestand' : 'Intervals.icu'}.</p>
+    <ul class="fitlijst">${bev.map((b) => `<li><div class="fitkop"><b>${b.kop}</b>${b.code === 'warn' ? '<span class="pill pill-warn">Let op</span>' : ''}</div><p class="muted">${esc(b.tekst)}</p></li>`).join('')}</ul>
+    ${isFit(x) ? '<p><button class="btn btn-ghost" type="button" data-los>Garmin-bestand loskoppelen</button></p>' : ''}`)}`;
+  // Een grafiek in een dicht vak heeft nog geen breedte: teken hem als het vak opengaat.
+  const dv = $('[data-vouw=drift]', el), teken = () => { if (dv && dv.open) tekenLoop(a, x).catch(() => {}); };
+  if (dv) dv.addEventListener('toggle', teken);
+  teken();
   const tp = $('#drTemp', el);
   if (tp) tp.addEventListener('change', () => {
     const leeg = !tp.value.trim(), v = parseNum(tp.value);
@@ -403,7 +395,8 @@ export async function render(view, nogHier) {
   tekenTrend(trend); tekenCadans(cadans);
   const opnieuw = () => { const y = window.scrollY; view.dataset.y = y; ui.rerender(); };
   if (view.dataset.y) { window.scrollTo(0, Number(view.dataset.y)); delete view.dataset.y; }
-  koppelCadans(view, opnieuw); koppelBewaren(view, alle, opAct, opnieuw);
+  koppelCadans(view, opnieuw);
+  const csv = $('#lbCsv', view); if (csv) csv.addEventListener('click', () => exportCsv(alle, opAct));
   const gr = $('#drGrens', view);
   if (gr) gr.addEventListener('change', () => { meethaal.zetMeta({ grens: Number(gr.value) }); gr.blur(); opnieuw(); });
   const mislukt = (e) => ui.toast('Opslaan is niet gelukt' + (e && e.name === 'QuotaExceededError' ? ': de opslag is vol' : ''));

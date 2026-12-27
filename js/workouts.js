@@ -144,16 +144,15 @@ export async function autoSync() {
 }
 
 export function cardHtml() {
-  if (gestopt()) return '<section class="card" id="woCard"><h2>Schema op je horloge</h2><p>Staat op pauze. Zodra je op Overzicht aangeeft dat je klacht is nagekeken, komen je trainingen terug in de kalender.</p></section>';
+  if (gestopt()) return '<p>Staat op pauze. Zodra je op Overzicht aangeeft dat je klacht is nagekeken, komen je trainingen terug in de kalender.</p>';
   const m = meta();
   const n = events().length;
   const when = m.at ? new Date(m.at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }) : null;
   const next = events().slice(0, 1)[0];
-  return `<section class="card" id="woCard"><h2>Schema op je horloge</h2>
-    <p>Zet je komende ${n} looptrainingen met stappen en tempo's in de kalender van Intervals.icu. Daarna houdt de app het zelf bij: pas je het schema aan, dan verandert de kalender mee zodra de app open is.</p>
+  return `<p>Zet je komende ${n} looptrainingen met stappen en tempo's in de kalender van Intervals.icu. Daarna houdt de app het zelf bij: pas je het schema aan, dan verandert de kalender mee zodra de app open is.</p>
     ${next ? `<details class="table"><summary>Voorbeeld: ${esc(next.date)}</summary><pre class="wo-pre">${esc(next.description)}</pre></details>` : ''}
     <p class="muted small">Naar je Garmin: zet in Intervals.icu bij Settings → Garmin de optie voor het uploaden van geplande trainingen aan. Garmin zet ze dan in je agenda op het horloge.</p>
     ${when ? `<p class="muted">Laatst bijgewerkt: ${when}${m.last ? ` · ${m.last.saved} opgeslagen, ${m.last.withSteps} met stappen herkend` : ''}</p>` : ''}
     <div class="stack"><button class="btn btn-primary" data-act="wo-push">${when ? 'Alles opnieuw versturen' : 'Zet in Intervals.icu'}</button>
-    ${when ? '<button class="btn btn-ghost" data-act="wo-unpush">Haal ze er weer uit</button>' : ''}</div></section>`;
+    ${when ? '<button class="btn btn-ghost" data-act="wo-unpush">Haal ze er weer uit</button>' : ''}</div>`;
 }

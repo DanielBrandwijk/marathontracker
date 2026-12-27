@@ -23,19 +23,31 @@ export function kmOf(shoe) {
     .reduce((s, a) => s + (a.distanceKm || 0), 0);
 }
 
+/** Moet je iets met dit paar? Heb je al een nieuwer paar klaarstaan, dan is dat genoeg. */
+function advies(s, list, km = kmOf(s)) {
+  if (s.retired || km < WARN_KM) return null;
+  const vers = list.some((x) => x.id !== s.id && !x.retired && kmOf(x) < WARN_KM);
+  if (km >= MAX_KM) return { code: 'bad', t: vers ? 'De demping is na ±800 km meestal op. Loop je er niet meer op, zet dit paar dan op afgedankt.' : 'Tijd voor een nieuw paar: de demping is na ±800 km meestal op.' };
+  return vers ? null : { code: 'warn', t: 'Begin met inlopen van een nieuw paar, dan is dat klaar voor de wedstrijd.' };
+}
+/** Korte melding op Trainingen, alleen als er een nieuw paar nodig is. */
+export function meldingHtml() {
+  const list = shoes(), s = list.find((x) => advies(x, list) && !list.some((y) => y.id !== x.id && !y.retired && kmOf(y) < WARN_KM));
+  return s ? `<p class="hint">${esc(s.name)}: ${fmtKm(kmOf(s), 0)} km. ${esc(advies(s, list).t)} <a class="link" href="#/schoenen">Schoenen</a></p>` : '';
+}
+
 export function cardHtml() {
   const list = shoes();
   const rows = list.map((s) => {
     const km = kmOf(s);
-    const code = km >= MAX_KM ? 'bad' : km >= WARN_KM ? 'warn' : 'good';
+    const code = km >= MAX_KM ? 'bad' : km >= WARN_KM ? 'warn' : 'good', a = advies(s, list, km);
     return `<button class="shoe" type="button" data-act="shoe-edit" data-id="${esc(s.id)}">
       <div class="meter-top"><span><b>${esc(s.name)}</b>${s.isDefault && !s.retired ? ' <span class="muted">· standaard</span>' : ''}${s.retired ? ' <span class="muted">· afgedankt</span>' : ''}</span><span class="meter-val"><strong>${fmtKm(km, 0)}</strong> km</span></div>
       <div class="track"><div class="fill fill-${code}" style="width:${Math.min(100, (km / MAX_KM) * 100)}%"></div></div>
-      ${!s.retired && km >= MAX_KM ? '<div class="small" style="color:var(--bad)">Tijd voor een nieuw paar: de demping is na ±800 km meestal op.</div>'
-        : !s.retired && km >= WARN_KM ? '<div class="small" style="color:var(--warn)">Begin met inlopen van een nieuw paar, dan is dat klaar voor de wedstrijd.</div>' : ''}
+      ${a ? `<div class="small" style="color:var(--${a.code})">${a.t}</div>` : ''}
     </button>`;
   }).join('');
-  return `<section class="card"><div class="card-head"><h2>Schoenen</h2><button class="btn btn-secondary btn-small" type="button" data-act="shoe-new">Toevoegen</button></div>
+  return `<section class="card"><div class="card-head"><h2>Je schoenen</h2><button class="btn btn-secondary btn-small" type="button" data-act="shoe-new">Toevoegen</button></div>
     ${rows || '<p class="empty">Voeg je loopschoenen toe. Lopen tellen dan vanzelf mee bij je standaardpaar.</p>'}</section>`;
 }
 

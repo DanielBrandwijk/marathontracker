@@ -1,11 +1,11 @@
 // A4-overzicht (HTML, af te drukken of als PDF te bewaren) en het schema als agendabestand (.ics).
 import * as store from './store.js';
 import * as plan from './plan.js';
-import { prognose } from './prognose.js';
+import { prognose, trainingsZin } from './prognose.js';
 import { measurements, METRICS } from './body.js';
 import { milestones, split, thenNow } from './bereikt.js';
 import { halveTijd } from './test.js';
-import { hrOk, easyStats, EASY_HR } from './check.js';
+import { hrOk, easyStats, MARGE_HR } from './check.js';
 import { todayISO, addDays, daysBetween, fmtDate, fmtDateLong, fmtDur, fmtPace, fmtKm, esc, downloadFile, MAANDEN, fromISO } from './util.js';
 
 const FASE = { Basis: '#7FA35E', Opbouw: '#2F7489', Specifiek: '#23395B', Taper: '#9FAEB2', Race: '#F2C230', Rotterdam: '#F2C230' };
@@ -50,8 +50,8 @@ export function reportHtml(owner, settings) {
   const schemaHtml = phases.map((f) => `<h3><i class="dot" style="background:${FASE[f] || '#999'}"></i>${esc(f || 'Schema')}</h3>
     <table><thead><tr><th>Week</th><th>Start</th><th>Woensdag</th><th>Vrijdag</th><th>Lange duurloop</th><th class="n">Totaal</th></tr></thead><tbody>
     ${weeks.map((w, i) => ({ w, i })).filter(({ w }) => (w.fase || '') === f).map(({ w, i }) => `<tr${i === curIdx ? ' class="now"' : ''}><td>${i + 1}</td><td>${shortD(w.start)}</td>
-      <td>${esc(w.woT || '')}${w.wo ? ` <span class="m">(${n1(w.wo)} km)</span>` : ''}</td><td>${esc(w.vrT || '')}${w.dov ? ` <span class="m">(${n1(w.dov)} km)</span>` : ''}</td>
-      <td>${esc(w.langT || '')} <span class="m">(${n1(w.lang)} km)</span></td><td class="n">${n1(plan.target(w))}</td></tr>`).join('')}
+      <td>${esc(plan.toon(w.woT))}${w.wo ? ` <span class="m">(${n1(w.wo)} km)</span>` : ''}</td><td>${esc(plan.toon(w.vrT))}${w.dov ? ` <span class="m">(${n1(w.dov)} km)</span>` : ''}</td>
+      <td>${esc(plan.toon(w.langT))} <span class="m">(${n1(w.lang)} km)</span></td><td class="n">${n1(plan.target(w))}</td></tr>`).join('')}
     </tbody></table>`).join('');
   const usedM = METRICS.filter((m) => ms.some((x) => x[m.k] != null) && ['weight', 'bmi', 'fatPct', 'fatKg', 'muscleKg', 'skeletalPct', 'visceral', 'bodyAge'].includes(m.k));
   const bodyHtml = ms.length ? `<table><thead><tr><th></th>${ms.map((m) => `<th class="n">${shortD(m.date)}</th>`).join('')}<th class="n">Verschil</th></tr></thead><tbody>
@@ -110,7 +110,7 @@ ul.ms { columns: 2; padding-left: 18px; margin: 6px 0; } ul.ms li { break-inside
     ${kpi(fmtDur(goal), 'Doeltijd')}
     ${kpi(daysTo > 0 ? Math.ceil(daysTo / 7) : '–', 'Weken tot de start')}
   </div>
-  ${pred ? `<p class="note">Prognose volgens de formule van Riegel (tijd × (42,195 / afstand)<sup>1,06</sup>) op basis van ${n1(pred.km)} km in ${fmtDur(pred.sec)} op ${shortD(pred.a.date)}${pg.best && pg.best !== pred ? `; beste ooit ${fmtDur(pg.best.t)}` : ''}.</p>` : ''}
+  ${pred ? `<p class="note">Prognose volgens de formule van Riegel (tijd × (42,195 / afstand)<sup>1,06</sup>) op basis van ${n1(pred.km)} km in ${fmtDur(pred.sec)} op ${shortD(pred.a.date)}${pg.best && pg.best !== pred ? `; beste ooit ${fmtDur(pg.best.t)}` : ''}.${pred.voluit ? '' : ' ' + trainingsZin(today)}</p>` : ''}
   <h3>Lange duurloop per week</h3>
   <div class="road">${weeks.map((w) => `<div title="${shortD(w.start)}" style="height:${Math.max(4, (w.lang / 42.2) * 100)}%;background:${FASE[w.fase] || '#999'};opacity:${w.start <= today ? 1 : 0.45}"></div>`).join('')}</div>
   <div class="road-l"><span>${shortD(weeks[0] ? weeks[0].start : today)}</span><span>${shortD(plan.MARATHON.date)}</span><span>${shortD(plan.ROTTERDAM.date)}</span></div>
@@ -129,7 +129,7 @@ ul.ms { columns: 2; padding-left: 18px; margin: 6px 0; } ul.ms li { break-inside
 </section>
 <section>
   <h2>Voortgang per week</h2>
-  <p class="note">Rustig = rustige en lange lopen met een gemiddelde hartslag onder ${EASY_HR} bpm.</p>
+  <p class="note">Rustig = rustige en lange lopen met een gemiddelde hartslag onder ${plan.easyHr() + MARGE_HR} bpm.</p>
   <table><thead><tr><th>Wk</th><th>Fase</th><th>Start</th><th class="n">Plan km</th><th class="n">Gelopen</th><th class="n">Lang plan</th><th class="n">Langste</th><th class="n">Rustig</th><th class="n">Sportschool</th><th>Status</th></tr></thead>
   <tbody>${weekRows}</tbody></table>
 </section>

@@ -2,7 +2,7 @@
 import * as store from './store.js';
 import * as plan from './plan.js';
 import * as voeding from './voeding.js';
-import { prognose } from './prognose.js';
+import { prognose, trainingsZin } from './prognose.js';
 import { todayISO, addDays, daysBetween, fmtDate, fmtDateLong, fmtDur, fmtPace, fmtKm, parseNum, esc, downloadFile, pad } from './util.js';
 
 const MARA = 42.195;
@@ -86,9 +86,8 @@ function realism(race, s) {
   const pg = prognose(acts()).recent;
   if (!pg) return 'De laatste 6 weken is er geen loop van 10 km of langer, dus de app kan niet zeggen of plan A haalbaar is.';
   const diff = pg.t - s.a;
-  const test = '2027-01-17';
   if (diff <= 0) return `Je prognose is ${fmtDur(pg.t)}. Plan A past daarbij.`;
-  if (today <= test) return `Je prognose is nu ${fmtDur(pg.t)}, ${fmtDur(diff)} boven plan A. Dat zegt nog niet alles, want rustige lopen geven een te langzame prognose. De halve marathon-test van 17 januari geeft het eerlijke antwoord.`;
+  if (!pg.voluit) return `Je prognose is nu ${fmtDur(pg.t)}, langzamer dan plan A. ${trainingsZin(today)} Twijfel je op de dag zelf, start dan op plan B.`;
   if (diff < 300) return `Je prognose is ${fmtDur(pg.t)}, net boven plan A. Start op plan A en beslis op 30 km.`;
   return `Je prognose is ${fmtDur(pg.t)}, ${fmtDur(diff)} boven plan A. Start dan liever op plan B. Voel je je na 30 km goed, dan mag je versnellen.`;
 }

@@ -1,4 +1,4 @@
-// Trainingsschema: 23 weken van 12 oktober 2026 tot de marathon van 20 maart 2027,
+// Trainingsschema van 12 oktober 2026 tot de marathon van 20 maart 2027,
 // daarna 3 weken naar Rotterdam (11 april 2027).
 // Vast weekritme: ma sportschool (nooit hardlopen), di rust, wo kwaliteit, do sportschool, vr rustig, za/zo lange duurloop.
 import * as store from './store.js';
@@ -41,10 +41,24 @@ const DEFAULTS = [
   ["2027-04-05", "Rotterdam", "6 km met 3×1 km marathontempo", 6, "20' los + 3 versnellingen", 3, "Marathon Rotterdam zo 11 april", 42.2, 1, "Geen kracht; extra slapen en koolhydraten laden"]
 ];
 
+const S = () => store.get('settings') || {};
+
+// ---------- grens voor rustig lopen (hartslag) ----------
+/** Onder deze hartslag loop je rustig. Aan te passen bij Meer → Instellingen. */
+export const easyHr = () => S().easyHr || 145;
+/** In het schema staat altijd 145 bewaard; op het scherm staat jouw eigen grens. */
+export const toon = (t) => (t || '').replace(/≤145 bpm/g, `≤${easyHr()} bpm`);
+export const bewaarTekst = (t) => (t || '').split(`≤${easyHr()} bpm`).join('≤145 bpm');
+
+// ---------- vaste loopdagen ----------
+export const standaardDagen = () => ({ dov: S().dovDag === 'do' ? 'do' : 'vr', lang: S().langDag || '' });
+/** Op welke dag loop je deze week rustig ('do' of 'vr') en lang ('za', 'zo' of '' = maakt niet uit)? */
+export const dovDag = (w) => w.dovDag || standaardDagen().dov;
+export const langDag = (w) => w.langDag ?? standaardDagen().lang;
+
 // ---------- marathontempo volgt je doeltijd ----------
 const MARA = 42.195;
 const GOAL = 4 * 3600;
-const S = () => store.get('settings') || {};
 // Doeltijd die op een datum gold: een nieuwe doeltijd verandert de beoordeling van oude lopen niet.
 export function doelOp(date) {
   const s = S(), oud = date && (s.doelen || []).find((x) => date < x.tot);
@@ -115,14 +129,27 @@ export function stats(list) {
   return { km: Math.round(km * 10) / 10, longest: Math.round(longest * 10) / 10, runs, gymDays: gymDays.size, gymMin: Math.round(gymMin) };
 }
 
-// Beoordeling van een week: groen = op koers, oranje = bijna, rood = achter.
+/**
+ * Liep je deze week veel meer dan gepland? Meer dan 15% te veel kilometers, of een lange loop die minstens 3 km en 20% te lang was.
+ * Geeft null, of { ratio, km (te veel kilometers), lang (km dat de lange loop te lang was, of 0) }.
+ */
+export function teVeel(w, st) {
+  if ((w.status && w.status !== 'normaal') || raceIn(w)) return null;
+  const t = target(w), ratio = t ? st.km / t : 1;
+  const lang = w.lang && st.longest >= w.lang + 3 && st.longest > w.lang * 1.2 ? Math.round((st.longest - w.lang) * 10) / 10 : 0;
+  return lang || ratio > 1.15 ? { ratio, km: Math.round((st.km - t) * 10) / 10, lang } : null;
+}
+
+// Beoordeling van een week: groen = op koers, oranje = bijna of te veel, rood = achter.
 export function evaluate(w, st, today) {
   if (w.status && w.status !== 'normaal') return { code: 'pause', icon: '–', label: STATUS[w.status] || w.status };
   if (today < w.start) return { code: 'future', icon: '', label: 'Gepland' };
   const t = target(w);
   const kmR = t ? st.km / t : 1;
   const lrR = w.lang ? st.longest / w.lang : 1;
-  if (today <= weekEnd(w)) return { code: 'now', icon: '•', label: 'Deze week', kmR, lrR };
+  const over = teVeel(w, st);
+  if (today <= weekEnd(w)) return { code: 'now', icon: '•', label: 'Deze week', kmR, lrR, over };
+  if (over) return { code: 'warn', icon: '↑', label: 'Te veel', kmR, lrR, over };
   if (kmR >= 0.9 && lrR >= 0.9) return { code: 'good', icon: '✓', label: 'Op koers', kmR, lrR };
   if (kmR >= 0.7) return { code: 'warn', icon: '!', label: 'Bijna', kmR, lrR };
   return { code: 'bad', icon: '✕', label: 'Achter', kmR, lrR };
@@ -146,7 +173,7 @@ export function zwaarGepland(a) {
 
 // Tempozones (uit je eigen data; marathontempo volgt je doeltijd). Loopbandsnelheid staat erbij in km/u.
 export const ZONES = {
-  get rustig() { const [a, b] = rustigSec(); return `Rustig: onder 145 bpm (${fmtPace(a)}–${fmtPace(b)}/km · loopband ${kmu(b)}–${kmu(a)} km/u)`; },
+  get rustig() { const [a, b] = rustigSec(); return `Rustig: onder ${easyHr()} bpm (${fmtPace(a)}–${fmtPace(b)}/km · loopband ${kmu(b)}–${kmu(a)} km/u)`; },
   get mt() { const s = mtSec(); return `Marathontempo: ${fmtPace(s)}/km (loopband ${kmu(s)} km/u)`; },
   drempel: 'Drempel: 5:15–5:30/km, 160–166 bpm (loopband 10,9–11,4 km/u)',
   interval: 'Interval: 4:55–5:05/km, boven 165 bpm (loopband 11,8–12,2 km/u)'
@@ -163,12 +190,37 @@ function hrFor(t) {
 
 // Op welke dag (0 = maandag) staan de drie lopen van deze week?
 export const runSlots = (w) => [
-  { slot: 'wo', off: 2, text: w.woT, km: w.wo },
-  { slot: 'vr', off: w.dovDag === 'do' ? 3 : 4, text: w.vrT, km: w.dov },
-  { slot: 'lang', off: w.langDag === 'za' ? 5 : 6, text: w.langT, km: w.lang }
+  { slot: 'wo', off: 2, text: toon(w.woT), km: w.wo },
+  { slot: 'vr', off: dovDag(w) === 'do' ? 3 : 4, text: toon(w.vrT), km: w.dov },
+  { slot: 'lang', off: langDag(w) === 'za' ? 5 : 6, text: toon(w.langT), km: w.lang }
 ];
+const VOLUIT = /voluit/i;
+/** De test in deze week: { slot, off, text, km, testKm }, of null. */
+export function testIn(w) {
+  const s = runSlots(w).find((x) => VOLUIT.test(x.text));
+  if (!s) return null;
+  const m = s.text.match(/(\d+) km voluit/);
+  return { ...s, testKm: m ? Number(m[1]) : 21.1 };
+}
+/** De eerstvolgende test uit het schema: { date, naam }, of null. */
+export function volgendeTest(today) {
+  for (const w of weeks()) {
+    if (w.status && w.status !== 'normaal') continue;
+    const t = testIn(w), date = t && addDays(w.start, t.off);
+    if (t && date >= today) return { date, naam: t.testKm > 21 ? 'halve marathon-test' : `test van ${t.testKm} km` };
+  }
+  return null;
+}
 
-export function dayPlan(w, s, weekActs = []) {
+/** Staat er op deze dag een training met tempo in het schema? null = die dag staat er geen loop. */
+export function tempoOp(date) {
+  const w = store.get('week-' + mondayOf(date));
+  const s = w && runSlots(w).find((x) => x.off === daysBetween(w.start, date) && x.km);
+  return s ? /drempel|interval|tempo|voluit|km op/i.test(s.text) : null;
+}
+
+export function dayPlan(w0, s, weekActs = []) {
+  const w = { ...w0, woT: toon(w0.woT), vrT: toon(w0.vrT), langT: toon(w0.langT), dovDag: dovDag(w0), langDag: langDag(w0) };
   const race = raceIn(w);
   const done = (days, cat) => weekActs.some((a) => a.category === cat && days.includes(new Date(a.date + 'T12:00').getDay()));
   const soort = krachtSoort(w);

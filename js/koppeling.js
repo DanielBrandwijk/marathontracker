@@ -63,7 +63,7 @@ export async function pull() {
       const twin = live.find((x) => x.date === r.date && x.category === r.category && similar(x, r));
       if (twin) { if (!twin.extId) store.put({ ...twin, extId: r.extId }); continue; }
       known.add(r.extId);
-      add.push({ id: uid(), kind: 'act', ...r, feel: null, note: '', source: 'garmin' });
+      add.push({ id: uid(), kind: 'act', ...r, note: '', source: 'garmin' });
     }
     if (add.length) store.putMany(add);
     setMeta({ lastPull: Date.now() });
@@ -103,14 +103,11 @@ export async function onStart(toast) {
   try { const r = await pull(); if (r.added) toast(`${r.added} nieuwe training${r.added === 1 ? '' : 'en'} van Garmin`); } catch (e) { /* stil */ }
 }
 
-export function cardHtml() {
-  return '<section class="card" id="linkCard"><h2>Automatisch ophalen uit Garmin</h2><p class="muted">Even kijken…</p></section>';
-}
 export async function fillCard(rerender, toast) {
   const el = document.getElementById('linkCard');
   if (!el) return;
-  const head = '<h2>Automatisch ophalen uit Garmin</h2>';
-  if (!sync.loggedIn()) { el.innerHTML = head + '<p>Log eerst in (hierboven). Daarna werkt het automatisch ophalen.</p>'; return; }
+  const head = '<h3>Automatisch ophalen</h3>';
+  if (!sync.loggedIn()) { el.innerHTML = head + '<p>Log eerst in. Daarna werkt het automatisch ophalen.</p>'; return; }
   let s;
   try { s = await status(); } catch (e) { el.innerHTML = head + `<p class="muted">Kon de koppeling niet controleren: ${esc(e.message)}</p>`; return; }
   setMeta({ connected: !!(s.ready && s.ok) });

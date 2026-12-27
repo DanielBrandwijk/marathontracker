@@ -99,3 +99,11 @@ export function downloadFile(name, content, mime) {
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 5000);
 }
+
+// ---------- uitklapvakken ----------
+/** Welke vakken staan open? Blijft bewaard als de pagina opnieuw wordt opgebouwd. */
+export const openVakken = new Set();
+export function vouw(id, titel, sub, inhoud, open = false) {
+  const aan = openVakken.has(id) || (open && !openVakken.has('dicht-' + id));
+  return `<details class="card vouw" data-vouw="${id}"${aan ? ' open' : ''}><summary><h2>${titel}</h2>${sub ? `<span class="muted">${sub}</span>` : ''}</summary><div class="vouw-in">${inhoud}</div></details>`;
+}

@@ -1,17 +1,20 @@
-// Detailpagina van één training: grafieken, kilometers en zones (gegevens uit Intervals.icu). De hartslagdrift staat in loopanalyse.js.
+// Detailpagina van één training: grafieken, kilometers en zones. De meetpunten komen van dit toestel (werkt ook zonder internet) of uit Intervals.icu.
+// De hartslagdrift staat in loopanalyse.js.
 import * as store from './store.js';
 import * as sync from './sync.js';
-import { fmtDate, fmtDur, fmtPace, fmtKm, esc } from './util.js';
-import { EASY_HR, isEasyRun } from './check.js';
+import * as opslag from './loopopslag.js';
+import { easyHr } from './plan.js';
+import { fmtDate, fmtDur, fmtPace, fmtKm, esc, vouw } from './util.js';
+import { MARGE_HR, isEasyRun, dagHtml } from './check.js';
 import * as vergelijk from './vergelijk.js';
 import * as voeding from './voeding.js';
 import * as routekaart from './routes.js';
 import * as loopanalyse from './loopanalyse.js';
 
 const cache = new Map();
-const ZONES = [
-  { max: EASY_HR, l: 'Rustig (onder 145)', c: 'var(--done)' },
-  { max: 160, l: 'Gemiddeld (145–159)', c: 'var(--info)' },
+const zones = (g = easyHr()) => [
+  { max: g, l: `Rustig (onder ${g})`, c: 'var(--done)' },
+  { max: 160, l: `Gemiddeld (${g}–159)`, c: 'var(--info)' },
   { max: 167, l: 'Drempel (160–166)', c: 'var(--warn)' },
   { max: 999, l: 'Hard (167 en hoger)', c: 'var(--bad)' }
 ];
@@ -49,7 +52,7 @@ export function splits(s) {
 }
 export function zoneTimes(s) {
   if (!s.hr || !s.time) return null;
-  const tot = ZONES.map(() => 0);
+  const ZONES = zones(), tot = ZONES.map(() => 0);
   for (let i = 1; i < s.time.length; i++) {
     const dt = Math.min(10, s.time[i] - s.time[i - 1]); const h = s.hr[i];
     if (!(h > 40) || !(dt > 0)) continue;
@@ -57,6 +60,18 @@ export function zoneTimes(s) {
   }
   const sum = tot.reduce((a, b) => a + b, 0);
   return sum ? tot.map((t, i) => ({ ...ZONES[i], sec: t, share: t / sum })) : null;
+}
+
+/** Meetpunten die op dit toestel staan, in dezelfde vorm als van Intervals.icu. null = niet aanwezig. */
+export async function lokaal(actId) {
+  try {
+    const x = (await opslag.alles()).find((y) => y.actId === actId), p = x && await opslag.punten(x.id);
+    if (!p) return null;
+    const lijst = (k) => { const l = Array.from(p[k], (v) => (Number.isNaN(v) ? null : v)); return l.some((v) => v != null) ? l : null; };
+    let vorig = 0;
+    const distance = Array.from(p.afstand, (v) => (vorig = Number.isNaN(v) ? vorig : v));
+    return { time: Array.from(p.t), distance, hr: lijst('hs'), speed: lijst('snelheid'), alt: lijst('hoogte'), cad: lijst('cad') };
+  } catch (e) { return null; }
 }
 
 // ---- grafiek ----
@@ -92,6 +107,7 @@ function chart(s, key, { label, fmt, invert = false, band = null, color }) {
 }
 
 // ---- pagina ----
+const isIcu = (a) => String(a.extId || '').startsWith('icu-');
 export function shellHtml(a) {
   return `<a class="link back" href="#/trainingen">← Trainingen</a>
     <h1>${esc(a.type)}${a.indoor ? ' (loopband)' : ''}</h1>
@@ -102,12 +118,15 @@ export function shellHtml(a) {
       ${a.distanceKm ? `<div class="tile"><div class="v">${fmtPace(a.durationSec / a.distanceKm)}</div><div class="l">Tempo per km</div></div>` : ''}
       ${a.avgHr ? `<div class="tile"><div class="v">${Math.round(a.avgHr)}</div><div class="l">Gem. hartslag</div></div>` : ''}
     </div>
-    <div id="detailCmp">${a.extId && a.extId.startsWith('icu-') ? '' : vergelijk.cardHtml(a)}</div>
+    ${a.note ? `<p class="hint">${esc(a.note)}</p>` : ''}
+    ${dagHtml(a.date)}
+    <div id="detailOpval"></div>
+    <div id="detailCmp">${isIcu(a) ? '' : vergelijk.cardHtml(a)}</div>
+    <div id="detailBody">${isIcu(a) ? '<section class="card"><p class="muted">Grafieken laden…</p></section>' : ''}</div>
     ${voeding.detailHtml(a)}
     <div id="detailRoute"></div>
     <div id="detailMeting"></div>
-    <div id="detailBody">${a.extId && a.extId.startsWith('icu-') ? '<section class="card"><p class="muted">Grafieken ophalen uit Intervals.icu…</p></section>' : ''}</div>
-    <div class="stack"><button class="btn btn-secondary" data-act="edit-form" data-id="${esc(a.id)}">Gegevens aanpassen</button></div>`;
+    <div class="stack"><button class="btn btn-secondary" data-act="edit-form" data-id="${esc(a.id)}">Training aanpassen</button></div>`;
 }
 
 // Loopband: het horloge corrigeert na afloop de totale afstand, maar niet de meetpunten. Schaal ze mee.
@@ -125,18 +144,19 @@ export function calibrate(a, d) {
   return { s, intervals, f, raw: end };
 }
 
-export function bodyHtml(a, d) {
+/** uitleg: vertel dat de afstand is omgerekend. Staat dat al bij de controle van de meting, dan hoeft het hier niet. */
+export function bodyHtml(a, d, uitleg = true) {
   const cal = calibrate(a, d);
   const s = cal.s;
   const sp = splits(s);
   const zt = zoneTimes(s);
   let html = '';
-  const isEasy = isEasyRun(a);
+  const isEasy = isEasyRun(a), EASY_HR = easyHr();
   const hrC = chart(s, 'hr', { label: 'Hartslag (bpm)', fmt: (v) => Math.round(v), band: EASY_HR, color: 'var(--bad)' });
   const pc = s.speed ? { ...s, pace: s.speed.map((v) => (v > 0.8 ? 1000 / v : null)) } : s;
   const paceC = chart(pc, 'pace', { label: 'Tempo (min/km)', fmt: (v) => fmtPace(v), invert: true, color: 'var(--done)' });
   const altC = chart(s, 'alt', { label: 'Hoogte (m)', fmt: (v) => Math.round(v), color: 'var(--ink-3)' });
-  if (hrC || paceC) html += `<section class="card"><h2>Verloop</h2>${hrC}${paceC}${a.indoor ? '' : altC}<p class="muted small">Horizontaal: kilometers. Stippellijn bij hartslag: 145 bpm.</p></section>`;
+  if (hrC || paceC) html += `<section class="card"><h2>Verloop</h2>${hrC}${paceC}${a.indoor ? '' : altC}<p class="muted small">Horizontaal: kilometers. Stippellijn bij hartslag: ${EASY_HR} bpm, je grens voor rustig.</p></section>`;
   if (zt) {
     html += `<section class="card"><h2>Tijd per hartslagzone</h2><div class="zbar">${zt.map((z) => `<i style="width:${(z.share * 100).toFixed(1)}%;background:${z.c}"></i>`).join('')}</div>
       <ul class="zlist">${zt.map((z) => `<li><span class="sw" style="background:${z.c}"></span>${z.l}<b>${fmtDur(Math.round(z.sec))} · ${Math.round(z.share * 100)}%</b></li>`).join('')}</ul></section>`;
@@ -151,11 +171,11 @@ export function bodyHtml(a, d) {
   }
   if (sp.length) {
     const best = Math.min(...sp.filter((x) => !x.part).map((x) => x.pace));
-    html += `<section class="card"><h2>Per kilometer</h2><div class="tbl-wrap"><table><thead><tr><th>Km</th><th class="num">Tempo</th><th class="num">Hartslag</th></tr></thead><tbody>
-      ${sp.map((x) => `<tr${x.pace === best ? ' class="best"' : ''}><td>${x.part ? fmtKm(x.dist / 1000, 2) : x.km}</td><td class="num">${fmtPace(x.pace)}</td><td class="num ${x.hr && x.hr >= EASY_HR && isEasy ? 'hi' : ''}">${x.hr ? Math.round(x.hr) : '–'}</td></tr>`).join('')}
-      </tbody></table></div></section>`;
+    html += vouw('km', 'Per kilometer', isFinite(best) ? `snelste ${fmtPace(best)}` : '', `<div class="tbl-wrap"><table><thead><tr><th>Km</th><th class="num">Tempo</th><th class="num">Hartslag</th></tr></thead><tbody>
+      ${sp.map((x) => `<tr${x.pace === best ? ' class="best"' : ''}><td>${x.part ? fmtKm(x.dist / 1000, 2) : x.km}</td><td class="num">${fmtPace(x.pace)}</td><td class="num ${x.hr && x.hr >= EASY_HR + MARGE_HR && isEasy ? 'hi' : ''}">${x.hr ? Math.round(x.hr) : '–'}</td></tr>`).join('')}
+      </tbody></table></div>`);
   }
-  if (cal.f !== 1) html = `<p class="muted small">${a.indoor ? 'Loopband: ' : ''}afstand gecorrigeerd van ${fmtKm(cal.raw / 1000, 2)} naar ${fmtKm(a.distanceKm, 2)} km, zoals op je horloge. Tempo's per km zijn daarop aangepast.</p>` + html;
+  if (cal.f !== 1 && uitleg) html = `<p class="muted small">${a.indoor ? 'Loopband: ' : ''}afstand gecorrigeerd van ${fmtKm(cal.raw / 1000, 2)} naar ${fmtKm(a.distanceKm, 2)} km, zoals op je horloge. Tempo's per km zijn daarop aangepast.</p>` + html;
   if (!html) html = '<section class="card"><p class="muted">Intervals.icu heeft voor deze training geen meetgegevens per seconde.</p></section>';
   return html;
 }
@@ -164,19 +184,21 @@ export async function render(view, id, rerenderOk) {
   const a = store.get(id);
   if (!a) { view.innerHTML = '<section class="card"><p>Deze training bestaat niet meer.</p><a class="link" href="#/trainingen">← Trainingen</a></section>'; return; }
   view.innerHTML = shellHtml(a);
-  loopanalyse.bijTraining(view.querySelector('#detailMeting'), a, rerenderOk);
-  if (!(a.extId && a.extId.startsWith('icu-'))) return;
-  const icuId = a.extId.slice(4);
-  routekaart.bijTraining(view.querySelector('#detailRoute'), a, rerenderOk);
+  const el = (k) => view.querySelector('#' + k), nog = () => rerenderOk() && !!el('detailBody');
+  loopanalyse.bijTraining(el('detailMeting'), a, rerenderOk, el('detailOpval'));
+  const teken = (d, hier) => { el('detailBody').innerHTML = bodyHtml(a, d, !hier); el('detailCmp').innerHTML = vergelijk.cardHtml(a, calibrate(a, d).s); };
+  // Eerst wat op dit toestel staat: dat is er meteen, ook zonder internet.
+  const s = a.category === 'run' ? await lokaal(a.id) : null;
+  if (!nog()) return;
+  if (s) teken({ streams: s }, true);
+  if (!isIcu(a)) return;
+  routekaart.bijTraining(el('detailRoute'), a, rerenderOk);
   try {
-    const d = await load(icuId);
-    if (!rerenderOk()) return;
-    const el = view.querySelector('#detailBody'); if (el) el.innerHTML = bodyHtml(a, d);
-    const cmp = view.querySelector('#detailCmp'); if (cmp) cmp.innerHTML = vergelijk.cardHtml(a, calibrate(a, d).s);
+    const d = await load(a.extId.slice(4));
+    if (nog()) teken(s ? { ...d, streams: s } : d, !!s);
   } catch (e) {
-    if (!rerenderOk()) return;
-    const cmp = view.querySelector('#detailCmp'); if (cmp) cmp.innerHTML = vergelijk.cardHtml(a);
-    const el = view.querySelector('#detailBody');
-    if (el) el.innerHTML = `<section class="card"><p class="muted">Grafieken ophalen lukte niet: ${esc(e.message)}</p></section>`;
+    if (!nog() || s) return;
+    el('detailCmp').innerHTML = vergelijk.cardHtml(a);
+    el('detailBody').innerHTML = `<section class="card"><p class="muted">Grafieken ophalen lukte niet: ${esc(e.message)}</p></section>`;
   }
 }

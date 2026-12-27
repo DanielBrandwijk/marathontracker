@@ -19,6 +19,7 @@ import * as voeding from './voeding.js';
 import * as aanpassen from './aanpassen.js';
 import * as wedstrijd from './wedstrijd.js';
 import * as doel from './doel.js';
+import * as migraine from './migraine.js';
 import { zoekTests } from './test.js';
 import * as kracht from './kracht.js';
 import { dagVan } from './krachttraining.js';
@@ -112,7 +113,7 @@ $('#sheetWrap').addEventListener('click', (e) => {
 
 // ---------- router ----------
 let current = '';
-const routes = { '': renderHome, trainingen: renderActs, schema: renderSchema, voortgang: renderProgress, lichaam: renderBody, training: (id) => { const v = location.hash; detail.render(view, decodeURIComponent(id || ''), () => location.hash === v); }, routes: () => { const v = location.hash; routekaart.render(view, plan.PLAN_START, () => location.hash === v && !!document.getElementById('rtKaart')); }, wedstrijd: (sub) => wedstrijd.render(view, sub), kracht: (sub) => kracht.render(view, sub), bereikt: () => { location.replace('#/voortgang'); }, meer: renderMore };
+const routes = { '': renderHome, trainingen: renderActs, schema: renderSchema, voortgang: renderProgress, lichaam: renderBody, training: (id) => { const v = location.hash; detail.render(view, decodeURIComponent(id || ''), () => location.hash === v); }, routes: () => { const v = location.hash; routekaart.render(view, plan.PLAN_START, () => location.hash === v && !!document.getElementById('rtKaart')); }, wedstrijd: (sub) => wedstrijd.render(view, sub), kracht: (sub) => kracht.render(view, sub), migraine: () => migraine.render(view), bereikt: () => { location.replace('#/voortgang'); }, meer: renderMore };
 function renderBody(sub) { body.render(view, sub); }
 function route() {
   const [name, sub] = location.hash.replace(/^#\/?/, '').split('/');
@@ -120,7 +121,7 @@ function route() {
   current = routes[name] ? name : '';
   (routes[current])(sub);
   document.querySelectorAll('.tabbar a').forEach((a) => {
-    const on = a.dataset.tab === ({ training: 'trainingen', routes: 'trainingen', kracht: 'trainingen', wedstrijd: 'schema' }[current] || current);
+    const on = a.dataset.tab === ({ training: 'trainingen', routes: 'trainingen', kracht: 'trainingen', wedstrijd: 'schema', migraine: 'lichaam' }[current] || current);
     a.classList.toggle('active', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -877,6 +878,9 @@ document.addEventListener('click', async (e) => {
     case 'check-feel': check.quickFeel(Number(t.dataset.v)); break;
     case 'check-edit': check.openForm(); break;
     case 'check-nagekeken': if (confirm('Heeft een arts ernaar gekeken, en mag je weer trainen?')) { check.nagekeken(); toast('Opgeslagen'); route(); } break;
+    case 'mig-new': migraine.openForm(); break;
+    case 'mig-edit': migraine.openForm(id); break;
+    case 'mig-export': migraine.download(owner()); break;
     case 'doel-kies': doel.kies(Number(t.dataset.v)); toast('Doeltijd opgeslagen'); route(); break;
     case 'shoe-new': schoenen.openForm(); break;
     case 'shoe-edit': schoenen.openForm(id); break;
@@ -953,6 +957,7 @@ check.init({ openSheet, closeSheet, toast, rerender: () => route() });
 schoenen.init({ openSheet, closeSheet, toast, rerender: () => route() });
 fitness.init({ openSheet, closeSheet, toast, rerender: () => route() });
 voeding.init({ openSheet, closeSheet, toast, rerender: () => route() });
+migraine.init({ openSheet, closeSheet, toast, rerender: () => route() });
 wedstrijd.init({ openSheet, closeSheet, toast, rerender: () => route() });
 ensureSeeds();
 const red = sync.handleRedirect();

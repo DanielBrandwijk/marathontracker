@@ -1,5 +1,6 @@
 // Lichaam: metingen van de weegschaal (Fitdays), grafieken en doelen.
 import * as store from './store.js';
+import { linkHtml as migraineLink } from './migraine.js';
 import * as charts from './charts.js';
 import { historyHtml } from './check.js';
 import { todayISO, addDays, mondayOf, fmtDate, fmtDur, parseNum, parseDur, esc, MAANDEN, fromISO } from './util.js';
@@ -212,6 +213,7 @@ export function render(view, sub) {
   view.innerHTML = `<h1>Lichaam</h1>
     ${last ? `<p class="muted">Laatste meting: ${esc(fmtDate(last.date, { year: true }))}${last.time ? ' · ' + esc(last.time) : ''} · ${ms.length} metingen</p>` : ''}
     <div class="tiles">${tile('weight')}${tile('fatPct')}${tile('visceral')}${tile('skeletalPct')}</div>
+    ${migraineLink()}
     <section class="card">
       <h2>Meting toevoegen</h2>
       <label class="btn btn-primary btn-big file-btn">Schermafbeelding van Fitdays kiezen<input type="file" accept="image/*" id="bodyImg" hidden></label>

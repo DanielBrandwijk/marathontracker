@@ -39,17 +39,6 @@ const num = (v, d = 1) => (v == null || v === '' || isNaN(v) ? '–' : Number(v)
 const withUnit = (m, v) => (v == null ? '–' : num(v, m.d) + (m.u ? (m.u === '%' ? '%' : ' ' + m.u) : ''));
 const shortDate = (s) => { const d = fromISO(s); return d.getDate() + ' ' + MAANDEN[d.getMonth()]; };
 
-// ---------- startgegevens: je metingen van 21 aug t/m 17 dec 2026 ----------
-const SEED_COLS = ['weight', 'bmi', 'fatPct', 'fatKg', 'ffmKg', 'muscleKg', 'skeletalPct', 'subFatPct', 'visceral', 'waterPct', 'proteinPct', 'boneKg', 'whr', 'bmr', 'bodyAge'];
-const SEED_ROWS = [];
-export function ensureSeeds() {
-  for (const [date, vals, extra] of SEED_ROWS) {
-    const r = { id: 'body-' + date, kind: 'body', date, time: '', source: 'fitdays' };
-    SEED_COLS.forEach((k, i) => { r[k] = vals[i]; });
-    store.seed({ ...r, ...extra });
-  }
-}
-
 export const measurements = () => store.all('body').sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
 const latest = (k) => { const l = measurements().filter((m) => m[k] != null); return l.length ? l[l.length - 1] : null; };
 

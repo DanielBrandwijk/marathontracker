@@ -53,14 +53,9 @@ const acts = () => store.all('act').sort((a, b) => (b.date + (b.time || '')).loc
 const goalSec = () => S().goalSec || 4 * 3600;
 
 function ensureSeeds() {
-  store.seed({ id: 'settings', kind: 'settings', owner: OWNER_DEFAULT, maxHr: 174, restHr: 42, goalSec: 4 * 3600 });
-  store.seed({
-    id: 'seed-hm-2026-10-11', kind: 'act', date: '2026-10-11', time: '', category: 'run', type: 'Wedstrijd',
-    distanceKm: 21.14, durationSec: 8626, avgHr: null, feel: null, note: 'Eerste halve marathon – startpunt', source: 'handmatig'
-  });
+  store.seed({ id: 'settings', kind: 'settings', owner: OWNER_DEFAULT, maxHr: 174, goalSec: 4 * 3600 });
   plan.defaultWeeks().forEach((w) => store.seed(w));
   plan.migrate();
-  body.ensureSeeds();
 }
 
 function toast(msg) {

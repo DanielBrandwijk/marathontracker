@@ -20,6 +20,7 @@ import * as aanpassen from './aanpassen.js';
 import * as wedstrijd from './wedstrijd.js';
 import * as doel from './doel.js';
 import * as migraine from './migraine.js';
+import * as loopanalyse from './loopanalyse.js';
 import { zoekTests } from './test.js';
 import * as kracht from './kracht.js';
 import { dagVan } from './krachttraining.js';
@@ -113,7 +114,7 @@ $('#sheetWrap').addEventListener('click', (e) => {
 
 // ---------- router ----------
 let current = '';
-const routes = { '': renderHome, trainingen: renderActs, schema: renderSchema, voortgang: renderProgress, lichaam: renderBody, training: (id) => { const v = location.hash; detail.render(view, decodeURIComponent(id || ''), () => location.hash === v); }, routes: () => { const v = location.hash; routekaart.render(view, plan.PLAN_START, () => location.hash === v && !!document.getElementById('rtKaart')); }, wedstrijd: (sub) => wedstrijd.render(view, sub), kracht: (sub) => kracht.render(view, sub), migraine: () => migraine.render(view), bereikt: () => { location.replace('#/voortgang'); }, meer: renderMore };
+const routes = { '': renderHome, trainingen: renderActs, schema: renderSchema, voortgang: renderProgress, lichaam: renderBody, training: (id) => { const v = location.hash; detail.render(view, decodeURIComponent(id || ''), () => location.hash === v); }, routes: () => { const v = location.hash; routekaart.render(view, plan.PLAN_START, () => location.hash === v && !!document.getElementById('rtKaart')); }, wedstrijd: (sub) => wedstrijd.render(view, sub), kracht: (sub) => kracht.render(view, sub), migraine: () => migraine.render(view), loopanalyse: () => loopanalyse.render(view, () => current === 'loopanalyse'), bereikt: () => { location.replace('#/voortgang'); }, meer: renderMore };
 function renderBody(sub) { body.render(view, sub); }
 function route() {
   const [name, sub] = location.hash.replace(/^#\/?/, '').split('/');
@@ -121,7 +122,7 @@ function route() {
   current = routes[name] ? name : '';
   (routes[current])(sub);
   document.querySelectorAll('.tabbar a').forEach((a) => {
-    const on = a.dataset.tab === ({ training: 'trainingen', routes: 'trainingen', kracht: 'trainingen', wedstrijd: 'schema', migraine: 'lichaam' }[current] || current);
+    const on = a.dataset.tab === ({ training: 'trainingen', routes: 'trainingen', kracht: 'trainingen', wedstrijd: 'schema', migraine: 'lichaam', loopanalyse: 'voortgang' }[current] || current);
     a.classList.toggle('active', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -569,6 +570,7 @@ function renderProgress(sub) {
       <div class="tile"><div class="v">${avg4 != null ? fmtKm(avg4, 0) + ' km' : '–'}</div><div class="l">Gemiddeld per week (laatste ${last4.length || 4} weken)</div></div>
       <div class="tile"><div class="v">${pace4 ? fmtPace(pace4) : '–'}</div><div class="l">Tempo rustige lopen, per km (laatste 4 weken)</div></div>
     </div>
+    ${loopanalyse.linkHtml()}
     ${bp.next}
     <section class="card"><h2>Kilometers per week</h2>
       <div class="chart-legend"><span><i class="sw sw-done"></i>Gedaan</span><span><i class="sw sw-plan"></i>Gepland</span></div>
@@ -957,6 +959,7 @@ schoenen.init({ openSheet, closeSheet, toast, rerender: () => route() });
 fitness.init({ openSheet, closeSheet, toast, rerender: () => route() });
 voeding.init({ openSheet, closeSheet, toast, rerender: () => route() });
 migraine.init({ openSheet, closeSheet, toast, rerender: () => route() });
+loopanalyse.init({ toast, rerender: () => route() });
 wedstrijd.init({ openSheet, closeSheet, toast, rerender: () => route() });
 ensureSeeds();
 const red = sync.handleRedirect();

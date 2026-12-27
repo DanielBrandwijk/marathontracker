@@ -586,3 +586,14 @@ a.chip[aria-current=page] { background: var(--brand-btn); border-color: var(--br
 /* Migraine */
 .migrij { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 8px 0; background: none; border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .migrij .pill { flex: none; }
+
+/* Loopanalyse */
+.fitlijst { list-style: none; margin: 0; padding: 0; }
+.fitlijst li { padding: 12px 0; }
+.fitlijst li + li { border-top: 1px solid var(--line); }
+.fitkop { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+.fitkop b { overflow-wrap: anywhere; min-width: 0; }
+.fitkop .pill, .fitkop .btn { flex: none; margin: 0; }
+.fitlijst p { margin: 4px 0 0; }
+.fitlijst .field { margin: 10px 0; }
+.fitknop { display: flex; gap: 10px; }

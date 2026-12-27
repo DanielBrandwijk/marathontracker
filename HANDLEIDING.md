@@ -116,6 +116,12 @@ Open een loop van 15 km of meer en vul in wat je nam en hoe je maag reageerde. V
 **Wedstrijdplan**
 Tik op het aantal dagen tot de marathon, of op *Wedstrijdplan* bij Schema. Je vindt er tussentijden, gels, een plan voor als het tegenzit en een polsbandje om te printen.
 
+**Loopanalyse**
+Je vindt dit onder *Voortgang*. Lees hier het originele bestand van een loop in (FIT, of de zip van connect.garmin.com). Je mag er meer tegelijk kiezen.
+- De app koppelt elk bestand aan een loop die er al staat: zelfde dag, starttijd en afstand. Er komen nooit nieuwe lopen bij.
+- Bij twijfel kies je zelf de loop. Een bestand dat al is ingelezen, telt niet dubbel.
+- De meetpunten staan alleen op het toestel waarop je ze inleest.
+
 **Voortgang**
 - Grafieken van je kilometers per week, je langste loop per week en je tempo-ontwikkeling.
 - Tik op een staaf of punt voor de getallen.

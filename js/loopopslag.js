@@ -1,0 +1,36 @@
+// Bewaart de meetpunten uit FIT-bestanden in IndexedDB, alleen op dit toestel. Gaat niet mee met de synchronisatie.
+const NAAM = 'marathontracker-loopanalyse';
+let open = null;
+function db() {
+  if (!open) {
+    open = new Promise((ok, mis) => {
+      const r = indexedDB.open(NAAM, 1);
+      r.onupgradeneeded = () => { r.result.createObjectStore('lopen', { keyPath: 'id' }); r.result.createObjectStore('punten', { keyPath: 'id' }); };
+      r.onsuccess = () => { r.result.onversionchange = () => { r.result.close(); open = null; }; ok(r.result); };
+      r.onerror = () => mis(r.error);
+    });
+    open.catch(() => { open = null; });
+  }
+  return open;
+}
+async function doe(manier, werk) {
+  const d = await db();
+  return new Promise((ok, mis) => {
+    const t = d.transaction(['lopen', 'punten'], manier), vraag = werk(t);
+    t.oncomplete = () => ok(vraag && vraag.result);
+    t.onabort = t.onerror = () => mis(t.error || new Error('Opslaan is niet gelukt.'));
+  });
+}
+/** Gegevens per gekoppeld bestand, zonder de meetpunten. */
+export const alles = () => doe('readonly', (t) => t.objectStore('lopen').getAll());
+export const punten = (id) => doe('readonly', (t) => t.objectStore('punten').get(id)).then((x) => (x ? x.punten : null));
+export function bewaar(fit, actId) {
+  const { punten: p, loop, ...rest } = fit;
+  return doe('readwrite', (t) => {
+    t.objectStore('lopen').put({ ...rest, actId, aantal: p.t.length, ingelezen: new Date().toISOString() });
+    t.objectStore('punten').put({ id: fit.id, punten: p });
+  });
+}
+export const wis = (id) => doe('readwrite', (t) => { t.objectStore('lopen').delete(id); t.objectStore('punten').delete(id); });
+/** Vraagt de browser om deze gegevens niet vanzelf op te ruimen. */
+export const houVast = () => { try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* kan niet */ } };

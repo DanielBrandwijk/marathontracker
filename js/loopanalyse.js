@@ -3,7 +3,9 @@ import * as store from './store.js';
 import * as opslag from './loopopslag.js';
 import { uitpakken, leesFit } from './fit.js';
 import { koppel, teltMee } from './koppelfit.js';
-import { fmtDate, fmtKm, esc } from './util.js';
+import { controle, kort, schaal, VERSIE } from './meting.js';
+import * as meethaal from './meethaal.js';
+import { fmtDate, fmtKm, fmtDur, esc } from './util.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 let ui = null;
@@ -15,7 +17,7 @@ const lopen = () => store.all('act').filter(teltMee).sort((a, b) => (b.date + (b
 const loopTekst = (a) => `${fmtDate(a.date)}${a.time ? ' ' + a.time : ''} · ${fmtKm(a.distanceKm, 2)} km${a.indoor ? ' · loopband' : ''}`;
 const fitTekst = (f) => `${fmtDate(f.date)} ${f.time} · ${fmtKm(f.afstandM / 1000, 2)} km${f.binnen ? ' · loopband' : ''}`;
 
-export const linkHtml = () => '<a class="card cardlink" href="#/loopanalyse"><h2>Loopanalyse</h2><p class="muted">Garmin-bestanden inlezen en koppelen aan je lopen →</p></a>';
+export const linkHtml = () => '<a class="card cardlink" href="#/loopanalyse"><h2>Loopanalyse</h2><p class="muted">Meetpunten van je lopen ophalen en controleren →</p></a>';
 
 const LABEL = {
   gekoppeld: ['good', 'Gekoppeld'], kies: ['warn', 'Kies zelf'], al: ['good', 'Al ingelezen'], dubbel: ['warn', 'Dubbel gekozen'],
@@ -58,46 +60,123 @@ function verslagHtml() {
     <ul class="fitlijst">${verslag.map(rijHtml).join('')}</ul></section>`;
 }
 
+// ---------- controle van de meting ----------
+const isFit = (x) => x.bron !== 'icu';
+/** Bewaart een bestand bij een loop; het vervangt de meetpunten van Intervals.icu. */
+async function leg(fit, actId) {
+  const weg = (await opslag.alles()).filter((x) => x.actId === actId && x.id !== fit.id).map((x) => x.id);
+  await opslag.bewaar({ ...fit, bron: 'fit', controle: kort(controle(fit.punten, fit.pauzes)) }, actId, weg);
+}
+/** Eerder ingelezen lopen krijgen de controle alsnog. */
+async function metControle(x) {
+  if (x.controle && x.controle.v === VERSIE) return x;
+  const p = await opslag.punten(x.id);
+  if (!p) return x;
+  const nieuw = { ...x, controle: kort(controle(p, x.pauzes)) };
+  await opslag.werkBij(nieuw);
+  return nieuw;
+}
+const keer = (n, een, meer) => `${n} ${n === 1 ? een : meer}`;
+/** Wat er aan de meting opvalt: [{ kop, tekst, code }]. */
+export function bevindingen(a, x) {
+  const c = x.controle, uit = [];
+  if (!c) return uit;
+  if (c.geenHs) uit.push({ kop: 'Hartslag', code: 'warn', kort: 'geen hartslag', tekst: 'Deze loop heeft geen hartslag. Er is niets ingevuld.' });
+  else {
+    const d = [];
+    if (c.ontbreekt >= 1) d.push(`Er ontbreekt ${fmtDur(c.ontbreekt)} aan hartslag (${fmtKm(100 * c.ontbreekt / c.totaal, 1)}%).`);
+    if (c.uitschieters.length) d.push(`${keer(c.uitschieters.length, 'korte uitschieter', 'korte uitschieters')}, samen ${Math.round(c.raar)} seconden: ${c.uitschieters.slice(0, 3).map((u) => `${u.hs} na ${fmtDur(u.van)} (eromheen ${u.normaal})`).join(', ')}${c.uitschieters.length > 3 ? ' en meer' : ''}.`);
+    if (d.length) d.push(c.teVeel ? 'Dat is te veel om hartslagdrift te berekenen.' : 'Dit telt niet mee en is niet ingevuld.');
+    uit.push({ kop: 'Hartslag', code: c.teVeel ? 'warn' : 'good', kort: c.teVeel ? 'veel hartslag weg' : d.length ? 'hartslag deels weg' : '', tekst: d.length ? d.join(' ') : 'Compleet, zonder uitschieters.' });
+  }
+  const st = c.stops.filter((s) => !s.rand);
+  uit.push({
+    kop: 'Stops', code: 'good', kort: st.length ? keer(st.length, 'stop', 'stops') : '',
+    tekst: st.length ? `${keer(st.length, 'stop', 'stops')}, samen ${fmtDur(st.reduce((s, y) => s + y.tot - y.van, 0))}: ${st.slice(0, 4).map((s) => `na ${fmtDur(s.van)} (${fmtDur(s.tot - s.van)})`).join(', ')}${st.length > 4 ? ' en meer' : ''}. Stops tellen niet mee.` : 'Geen stops gevonden.'
+  });
+  if (a.indoor || x.binnen) {
+    const s = schaal(a, x), m = `Het horloge mat ${fmtKm(s.gemeten / 1000, 2)} km, bij je loop staat ${fmtKm(s.doel / 1000, 2)} km.`;
+    uit.push({
+      kop: 'Afstand op de loopband', code: s.raar ? 'warn' : 'good', kort: s.raar ? 'afstand wijkt veel af' : Math.abs(s.f - 1) > 0.005 ? 'afstand omgerekend' : '',
+      tekst: Math.abs(s.f - 1) <= 0.005 ? m : s.raar ? `${m} Dat verschil is groot. Kijk of de afstand bij je loop klopt.` : `${m} De analyse rekent met ${fmtKm(s.doel / 1000, 2)} km.`
+    });
+  }
+  return uit;
+}
+/** Kaart op de trainingspagina. */
+export async function bijTraining(el, a, nogHier) {
+  if (!el || !teltMee(a)) return;
+  let x;
+  try { x = (await opslag.alles()).find((y) => y.actId === a.id); if (x) x = await metControle(x); } catch (e) { return; }
+  if (!x || !x.controle || !nogHier() || !el.isConnected) return;
+  el.innerHTML = `<section class="card"><h2>Controle van de meting</h2><p class="muted small">Meetpunten uit ${isFit(x) ? 'je Garmin-bestand' : 'Intervals.icu'}.</p>
+    <ul class="fitlijst">${bevindingen(a, x).map((b) => `<li><div class="fitkop"><b>${b.kop}</b>${b.code === 'warn' ? '<span class="pill pill-warn">Let op</span>' : ''}</div><p class="muted">${esc(b.tekst)}</p></li>`).join('')}</ul>
+    ${isFit(x) ? '<p><button class="btn btn-ghost" type="button" data-los>Garmin-bestand loskoppelen</button></p>' : ''}</section>`;
+  const k = $('[data-los]', el);
+  if (k) k.addEventListener('click', async () => {
+    if (!confirm('Dit bestand loskoppelen? Je loop zelf blijft staan.')) return;
+    try { await opslag.wis(x.id); } catch (err) { ui.toast('Loskoppelen is niet gelukt'); return; }
+    verslag = null; ui.toast('Losgekoppeld'); ui.rerender();
+  });
+}
+/** Stil ophalen bij het openen van de app. */
+export const ophalen = () => meethaal.haal({ toon: toonOphalen }).catch(() => 0);
+function toonOphalen() {
+  const el = document.getElementById('fitHaal');
+  if (el) el.innerHTML = haalHtml();
+  if (!meethaal.staat.bezig && el && location.hash.startsWith('#/loopanalyse') && !document.querySelector('[data-kies]')) ui.rerender();
+}
+function haalHtml() {
+  const s = meethaal.staat;
+  if (!meethaal.kan()) return '<p>Log eerst in bij <a class="link" href="#/meer">Meer</a>. Daarna haalt de app de meetpunten vanzelf op.</p>';
+  return `<p>De app haalt de meetpunten van je lopen vanzelf op uit Intervals.icu. Exporteren hoeft dan niet.</p>
+    ${s.fout ? `<p class="form-error">${esc(s.fout)}</p>` : ''}
+    ${s.bezig ? `<p class="muted">Bezig met ophalen${s.van ? `: ${s.klaar} van ${s.van}` : ''}…</p>` : '<button class="btn btn-secondary btn-big" type="button" data-haal>Nu ophalen</button>'}`;
+}
+
 export async function render(view, nogHier) {
   const terug = '<a class="link back" href="#/voortgang">← Voortgang</a><h1>Loopanalyse</h1>';
   let bewaard;
-  try { bewaard = await opslag.alles(); } catch (e) {
+  try { bewaard = await opslag.alles(); for (let i = 0; i < bewaard.length; i++) bewaard[i] = await metControle(bewaard[i]); } catch (e) {
     if (nogHier()) view.innerHTML = terug + '<section class="card"><p>De opslag op dit toestel is niet te openen. Misschien staat je browser in een privévenster.</p></section>';
     return;
   }
   if (!nogHier()) return;
-  const alle = lopen(), opAct = new Map(bewaard.map((x) => [x.actId, x])), met = alle.filter((a) => opAct.has(a.id));
+  const alle = lopen(), opAct = new Map(bewaard.map((x) => [x.actId, x])), met = alle.filter((a) => opAct.has(a.id)), zonder = alle.filter((a) => !opAct.has(a.id));
+  const uitFit = met.filter((a) => isFit(opAct.get(a.id))).length;
   view.innerHTML = `${terug}
-    <section class="card"><h2>Bestanden inlezen</h2>
-      <p>Kies één of meer bestanden uit Garmin Connect. Een zip mag ook, uitpakken hoeft niet.</p>
-      <label class="btn btn-primary btn-big filebtn">Kies bestanden<input type="file" id="fitFiles" multiple ${bezig ? 'disabled' : ''}></label>
+    <section class="card"><h2>Automatisch ophalen</h2><div id="fitHaal" aria-live="polite">${haalHtml()}</div></section>
+    <section class="card"><h2>Garmin-bestand inlezen</h2>
+      <p>Dit hoeft alleen voor lopen die niet vanzelf binnenkomen. Kies één of meer bestanden uit Garmin Connect. Een zip mag ook. Een bestand gaat voor op Intervals.icu.</p>
+      <label class="btn btn-secondary btn-big filebtn">Kies bestanden<input type="file" id="fitFiles" multiple ${bezig ? 'disabled' : ''}></label>
       <p class="muted small">De meetpunten blijven op dit toestel. Je route wordt niet overgenomen. Je lopen, schema en prognose veranderen niet.</p>
       <details class="table"><summary>Hoe kom ik aan deze bestanden?</summary><ol class="steps">
         <li>Open <b>connect.garmin.com</b> op de computer en open een loop.</li>
         <li>Klik rechtsboven op het tandwiel of de drie puntjes.</li>
         <li>Kies het originele bestand exporteren. Kies geen CSV, TCX of GPX.</li></ol></details></section>
     <div aria-live="polite">${verslagHtml()}</div>
-    <section class="card"><h2>Je lopen</h2><p>Met bestand: <b>${met.length} van ${alle.length}</b>. Dit zijn je lopen vanaf augustus 2026 en vanaf 2 km.</p>
-      ${met.length ? `<details class="table"><summary>Bekijk de gekoppelde lopen</summary><ul class="fitlijst">${met.map((a) => `<li><div class="fitkop"><b>${esc(loopTekst(a))}</b><button class="btn btn-ghost" type="button" data-los="${esc(opAct.get(a.id).id)}" aria-label="Bestand loskoppelen van ${esc(loopTekst(a))}">Loskoppelen</button></div></li>`).join('')}</ul></details>` : ''}</section>`;
+    <section class="card"><h2>Je lopen</h2><p>Met meetpunten: <b>${met.length} van ${alle.length}</b>. Dit zijn je lopen vanaf augustus 2026 en vanaf 2 km.</p>
+      ${met.length ? `<p class="muted small">${met.length - uitFit} via Intervals.icu, ${uitFit} via een Garmin-bestand.</p>` : ''}
+      ${met.length ? `<details class="table"><summary>Bekijk de controle per loop</summary><ul class="fitlijst">${met.map((a) => {
+    const b = bevindingen(a, opAct.get(a.id)), let_op = b.some((y) => y.code === 'warn');
+    return `<li><a class="fitrij" href="#/training/${encodeURIComponent(a.id)}"><span class="fitkop"><b>${esc(loopTekst(a))}</b><span class="pill pill-${let_op ? 'warn' : 'good'}">${let_op ? 'Let op' : 'Goed'}</span></span><small class="muted">${esc(b.map((y) => y.kort).filter(Boolean).join(' · ') || 'niets bijzonders')}</small></a></li>`;
+  }).join('')}</ul></details>` : ''}
+      ${zonder.length ? `<details class="table"><summary>Zonder meetpunten (${zonder.length})</summary><ul class="fitlijst">${zonder.map((a) => `<li>${esc(loopTekst(a))}</li>`).join('')}</ul></details>` : ''}</section>`;
   const opnieuw = () => ui.rerender();
   const mislukt = (e) => ui.toast('Opslaan is niet gelukt' + (e && e.name === 'QuotaExceededError' ? ': de opslag is vol' : ''));
+  $('#fitHaal', view).addEventListener('click', (e) => { if (e.target.closest('[data-haal]')) meethaal.haal({ nu: true, toon: toonOphalen }).then((n) => ui.toast(n ? `${keer(n, 'loop', 'lopen')} opgehaald` : meethaal.staat.fout ? 'Ophalen is niet gelukt' : 'Geen nieuwe meetpunten')); });
   $('#fitFiles', view).addEventListener('change', (e) => { const l = [...e.target.files]; e.target.blur(); if (l.length) lees(l); });
   view.querySelectorAll('[data-koppel]').forEach((k) => k.addEventListener('click', async () => {
     const r = verslag[k.dataset.koppel], a = store.get($(`[data-kies="${k.dataset.koppel}"]`, view).value);
     if (!a) { ui.toast('Kies eerst een loop'); return; }
     k.disabled = true;
-    try { await opslag.bewaar(r.fit, a.id); } catch (err) { k.disabled = false; mislukt(err); return; }
+    try { await leg(r.fit, a.id); } catch (err) { k.disabled = false; mislukt(err); return; }
     Object.assign(r, { status: 'gekoppeld', act: a });
     // Deze loop is nu bezet, dus ook niet meer te kiezen bij de andere bestanden.
     verslag.forEach((x) => { if (x.status === 'kies') x.opties = x.opties.filter((o) => o.id !== a.id); });
     opnieuw();
   }));
   view.querySelectorAll('[data-over]').forEach((k) => k.addEventListener('click', () => { verslag[k.dataset.over].status = 'over'; opnieuw(); }));
-  view.querySelectorAll('[data-los]').forEach((k) => k.addEventListener('click', async () => {
-    if (!confirm('Dit bestand loskoppelen? Je loop zelf blijft staan.')) return;
-    try { await opslag.wis(k.dataset.los); } catch (err) { ui.toast('Loskoppelen is niet gelukt'); return; }
-    verslag = null; ui.toast('Losgekoppeld'); opnieuw();
-  }));
 }
 
 async function lees(bestanden) {
@@ -114,10 +193,10 @@ async function lees(bestanden) {
       }
     }
     const goed = rijen.filter((r) => r.fit);
-    koppel(goed.map((r) => r.fit), store.all('act'), await opslag.alles()).forEach((u, i) => Object.assign(goed[i], u));
+    koppel(goed.map((r) => r.fit), store.all('act'), (await opslag.alles()).filter(isFit)).forEach((u, i) => Object.assign(goed[i], u));
     for (const r of goed) {
       if (r.status !== 'gekoppeld') continue;
-      try { await opslag.bewaar(r.fit, r.act.id); } catch (e) { r.status = 'fout'; r.reden = e && e.name === 'QuotaExceededError' ? 'De opslag van dit toestel is vol.' : 'Opslaan is niet gelukt.'; }
+      try { await leg(r.fit, r.act.id); } catch (e) { r.status = 'fout'; r.reden = e && e.name === 'QuotaExceededError' ? 'De opslag van dit toestel is vol.' : 'Opslaan is niet gelukt.'; }
     }
     if (goed.length) opslag.houVast();
     verslag = rijen;

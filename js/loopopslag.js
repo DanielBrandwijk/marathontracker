@@ -24,13 +24,17 @@ async function doe(manier, werk) {
 /** Gegevens per gekoppeld bestand, zonder de meetpunten. */
 export const alles = () => doe('readonly', (t) => t.objectStore('lopen').getAll());
 export const punten = (id) => doe('readonly', (t) => t.objectStore('punten').get(id)).then((x) => (x ? x.punten : null));
-export function bewaar(fit, actId) {
+/** Bewaart een meting bij een loop. weg: metingen die hierdoor vervallen (bijvoorbeeld die van Intervals.icu). */
+export function bewaar(fit, actId, weg = []) {
   const { punten: p, loop, ...rest } = fit;
   return doe('readwrite', (t) => {
+    weg.forEach((id) => { t.objectStore('lopen').delete(id); t.objectStore('punten').delete(id); });
     t.objectStore('lopen').put({ ...rest, actId, aantal: p.t.length, ingelezen: new Date().toISOString() });
     t.objectStore('punten').put({ id: fit.id, punten: p });
   });
 }
+/** Werkt alleen de gegevens bij, niet de meetpunten. */
+export const werkBij = (rec) => doe('readwrite', (t) => { t.objectStore('lopen').put(rec); });
 export const wis = (id) => doe('readwrite', (t) => { t.objectStore('lopen').delete(id); t.objectStore('punten').delete(id); });
 /** Vraagt de browser om deze gegevens niet vanzelf op te ruimen. */
 export const houVast = () => { try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) { /* kan niet */ } };

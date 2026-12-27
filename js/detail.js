@@ -6,6 +6,7 @@ import { EASY_HR, isEasyRun } from './check.js';
 import * as vergelijk from './vergelijk.js';
 import * as voeding from './voeding.js';
 import * as routekaart from './routes.js';
+import * as loopanalyse from './loopanalyse.js';
 
 const cache = new Map();
 const ZONES = [
@@ -120,6 +121,7 @@ export function shellHtml(a) {
     <div id="detailCmp">${a.extId && a.extId.startsWith('icu-') ? '' : vergelijk.cardHtml(a)}</div>
     ${voeding.detailHtml(a)}
     <div id="detailRoute"></div>
+    <div id="detailMeting"></div>
     <div id="detailBody">${a.extId && a.extId.startsWith('icu-') ? '<section class="card"><p class="muted">Grafieken ophalen uit Intervals.icu…</p></section>' : ''}</div>
     <div class="stack"><button class="btn btn-secondary" data-act="edit-form" data-id="${esc(a.id)}">Gegevens aanpassen</button></div>`;
 }
@@ -187,6 +189,7 @@ export async function render(view, id, rerenderOk) {
   const a = store.get(id);
   if (!a) { view.innerHTML = '<section class="card"><p>Deze training bestaat niet meer.</p><a class="link" href="#/trainingen">← Trainingen</a></section>'; return; }
   view.innerHTML = shellHtml(a);
+  loopanalyse.bijTraining(view.querySelector('#detailMeting'), a, rerenderOk);
   if (!(a.extId && a.extId.startsWith('icu-'))) return;
   const icuId = a.extId.slice(4);
   routekaart.bijTraining(view.querySelector('#detailRoute'), a, rerenderOk);

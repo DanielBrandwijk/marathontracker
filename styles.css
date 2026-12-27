@@ -597,3 +597,5 @@ a.chip[aria-current=page] { background: var(--brand-btn); border-color: var(--br
 .fitlijst p { margin: 4px 0 0; }
 .fitlijst .field { margin: 10px 0; }
 .fitknop { display: flex; gap: 10px; }
+.fitrij { display: block; color: inherit; text-decoration: none; }
+.fitrij small { display: block; margin-top: 2px; }

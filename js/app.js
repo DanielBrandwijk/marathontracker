@@ -992,6 +992,7 @@ async function ophalen() {
     await koppeling.onStart(toast);
     if (await coach.refresh().catch(() => false) && current === '') safeRerender();
     if (await zoekTests().catch(() => 0)) safeRerender();
+    await loopanalyse.ophalen();
   } finally { haalt = false; }
 }
 ophalen();

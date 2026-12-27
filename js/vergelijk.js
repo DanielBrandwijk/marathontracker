@@ -9,7 +9,7 @@ import { mondayOf, daysBetween, fmtKm, fmtPace, fmtDur, esc } from './util.js';
 const QUAL = ['DR', 'IV', 'MT', 'MAX'];
 const NAME = { DR: 'drempel', IV: 'interval', MT: 'marathontempo', MAX: 'voluit' };
 const MARGE = 4; // seconden per km speling
-const range = (z) => { const m = (P[z] ? P[z].p : '').match(/(\d+):(\d+)-(\d+):(\d+)/); return m ? [+m[1] * 60 + +m[2], +m[3] * 60 + +m[4]] : null; };
+const range = (z, date) => { if (z === 'MT') { const s = plan.mtSec(date); return [s - 5, s + 5]; } const m = (P[z] ? P[z].p : '').match(/(\d+):(\d+)-(\d+):(\d+)/); return m ? [+m[1] * 60 + +m[2], +m[3] * 60 + +m[4]] : null; };
 
 // Zoekt de geplande training bij een loop. Bij meer lopen op één dag telt de langste.
 export function planFor(a, all = store.all('act')) {
@@ -130,7 +130,7 @@ export function compare(a, s = null, all) {
     return { p, kind: 'rustig', code: extra.length ? 'warn' : 'good', label: 'Gelopen', extra, rows: [], text: 'Er is geen hartslag bekend van deze loop.' };
   }
 
-  const z = q[0].z, tgt = range(z), count = q.length;
+  const z = q[0].z, tgt = range(z, a.date), count = q.length;
   const i0 = p.segs.indexOf(q[0]);
   const between = count > 1 ? p.segs[i0 + 1] : null;
   const gap = between ? (between.sec || between.km * 390) * 0.5 : 0;

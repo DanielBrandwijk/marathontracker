@@ -96,10 +96,10 @@ export async function koppelOud() {
   return nieuw.length;
 }
 
-// Bij het openen: hooguit één keer per uur automatisch ophalen.
+// Bij het openen: en terugkeren: hooguit één keer per 20 minuten automatisch ophalen.
 export async function onStart(toast) {
   if (!sync.loggedIn() || !meta().connected) return;
-  if (Date.now() - (meta().lastPull || 0) < 60 * 60 * 1000) return;
+  if (Date.now() - (meta().lastPull || 0) < 20 * 60 * 1000) return;
   try { const r = await pull(); if (r.added) toast(`${r.added} nieuwe training${r.added === 1 ? '' : 'en'} van Garmin`); } catch (e) { /* stil */ }
 }
 
@@ -128,7 +128,7 @@ export async function fillCard(rerender, toast) {
     return;
   }
   const last = meta().lastPull ? new Date(meta().lastPull).toLocaleString('nl-NL', { dateStyle: 'short', timeStyle: 'short' }) : 'nog niet';
-  el.innerHTML = head + `<p>Gekoppeld via Intervals.icu${s.athlete ? ' (' + esc(s.athlete) + ')' : ''}. De app haalt nieuwe trainingen op als je hem opent, hooguit één keer per uur. Dubbele trainingen worden herkend.</p>
+  el.innerHTML = head + `<p>Gekoppeld via Intervals.icu${s.athlete ? ' (' + esc(s.athlete) + ')' : ''}. De app haalt nieuwe trainingen op als je hem opent of ernaar terugkeert, hooguit één keer per 20 minuten. Dubbele trainingen worden herkend.</p>
     <p class="muted">Laatst opgehaald: ${esc(last)}</p>
     <button class="btn btn-primary btn-big" type="button" id="linkPull">Nu ophalen</button>`;
   el.querySelector('#linkPull').addEventListener('click', async (e) => {

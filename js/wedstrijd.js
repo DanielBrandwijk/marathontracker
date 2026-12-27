@@ -18,8 +18,8 @@ const up5 = (sec) => Math.ceil(sec / 300) * 300;
 // Hele seconden per km die net onder de doeltijd uitkomen (4:00:00 wordt 5:41/km = 3:59:48).
 const under = (sec) => Math.round(Math.floor((sec - 1) / MARA) * MARA);
 
-export function settings(race) {
-  const s = store.get('race-' + race.date) || {};
+export function settings(race, eigen = true) {
+  const s = (eigen && store.get('race-' + race.date)) || {};
   const goal = S().goalSec || 4 * 3600;
   let a, b;
   if (race === plan.MARATHON) {
@@ -143,7 +143,9 @@ export function openForm(key) {
       const err = (m) => { const p = $('#raceErr', sh); p.textContent = m; p.hidden = false; };
       if (!(a > 9000 && a < 25200) || !(b > 9000 && b < 25200)) return err('Schrijf de tijden als 3:59:48.');
       if (b < a) return err('Plan B hoort langzamer te zijn dan plan A.');
-      store.put({ id: 'race-' + race.date, kind: 'race', date: race.date, start: E.start.value || '10:00', a, b });
+      // Alleen eigen tijden bewaren: anders volgt het plan je doeltijd niet meer.
+      const d = settings(race, false), eigen = (v, std) => (v === Math.round(std) ? null : v);
+      store.put({ id: 'race-' + race.date, kind: 'race', date: race.date, start: E.start.value || '10:00', a: eigen(a, d.a), b: eigen(b, d.b) });
       ui.closeSheet(); ui.toast('Opgeslagen'); ui.rerender();
     });
     const rs = $('#raceReset', sh); if (rs) rs.addEventListener('click', () => { store.remove('race-' + race.date); ui.closeSheet(); ui.toast('Voorstel teruggezet'); ui.rerender(); });

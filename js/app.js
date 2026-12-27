@@ -18,6 +18,8 @@ import * as workouts from './workouts.js';
 import * as voeding from './voeding.js';
 import * as aanpassen from './aanpassen.js';
 import * as wedstrijd from './wedstrijd.js';
+import * as doel from './doel.js';
+import { zoekTests } from './test.js';
 import * as kracht from './kracht.js';
 import { dagVan } from './krachttraining.js';
 import { prognose } from './prognose.js';
@@ -169,7 +171,7 @@ function todayCardHtml(today, all) {
     <div class="today-head"><h2>Vandaag</h2><span class="muted">${esc(fmtDate(today))}</span></div>
     ${p ? `<p class="today-plan${p.race ? ' week-race' : ''}">${esc(p.t)}</p>${p.hr ? `<p class="today-hr">${esc(p.hr)}</p>` : ''}` : '<p class="muted">Geen schema voor vandaag.</p>'}
     ${coach.cardHtml(p)}
-    ${p && /sportschool|kracht/i.test(p.t) && !/geen kracht/i.test(p.t) ? `<p><a class="btn btn-secondary" href="#/kracht/${dagVan(p.t)}">Bekijk je krachttraining</a></p>` : ''}
+    ${p && /sportschool|kracht/i.test(p.t) && !/geen kracht/i.test(p.t) && (check.warning() || {}).level !== 'bad' ? `<p><a class="btn btn-secondary" href="#/kracht/${dagVan(p.t)}">Bekijk je krachttraining</a></p>` : ''}
     ${doneToday.length ? `<h3>Gedaan</h3>${actList(doneToday)}` : `<button class="btn btn-accent btn-big" data-act="add">${ICON.plus}Gedaan? Vul in hoe het ging</button>`}
     ${check.feelInlineHtml()}
   </section>`;
@@ -231,6 +233,7 @@ function renderHome() {
   const cur = weeks.find((w) => today >= w.start && today <= plan.weekEnd(w));
   let html = countStrip(today, all);
   html += check.warningHtml();
+  html += doel.cardHtml(today);
   html += aanpassen.cardHtml(today) || aanpassen.undoHtml();
   html += todayCardHtml(today, all);
   html += voeding.reminderHtml(today);
@@ -533,7 +536,7 @@ function weekSeries(all, today) {
   return hist.concat(planned).map((w, i) => {
     const list = plan.actsInWeek(all, w.start);
     const st = plan.stats(list);
-    const easy = list.filter((a) => a.category === 'run' && a.distanceKm && a.durationSec && !['Interval', 'Wedstrijd', 'Tempoloop'].includes(a.type));
+    const easy = list.filter((a) => a.category === 'run' && a.distanceKm && a.durationSec && check.isEasyRun(a));
     const eKm = easy.reduce((s, a) => s + a.distanceKm, 0), eSec = easy.reduce((s, a) => s + a.durationSec, 0);
     const name = w.history ? 'Voor het schema' : 'Week ' + (++n);
     return { w, i, name, st, past: w.start <= today, current: today >= w.start && today <= plan.weekEnd(w), pace: eKm ? eSec / eKm : null };
@@ -612,7 +615,7 @@ function renderProgress(sub) {
       fmtY: (v) => fmtDur(Math.round(v) * 60).replace(/:00$/, ''),
       items: pg.list.map((x) => ({
         label: shortDate(x.a.date), value: x.t / 60,
-        tip: `${fmtDate(x.a.date, { year: true })} · ${fmtKm(x.a.distanceKm, 2)} km in ${fmtDur(x.a.durationSec)}\nPrognose: ${fmtDur(x.t)}`
+        tip: `${fmtDate(x.a.date, { year: true })} · ${fmtKm(x.km, 2)} km in ${fmtDur(x.sec)}\nPrognose: ${fmtDur(x.t)}`
       }))
     });
     // Begin bij de huidige week; naar links scrollen = verder terug.
@@ -641,7 +644,7 @@ function predDetail(pg) {
   const line = (x, l) => {
     const diff = x.t - g;
     const code = diff <= 0 ? 'good' : diff <= 600 ? 'warn' : 'bad';
-    return `<div class="pred-line"><div><div class="muted">${l}</div><div class="pred-big">${fmtDur(x.t)}</div><div class="muted small">${fmtDate(x.a.date, { year: true })} · ${fmtKm(x.a.distanceKm, 2)} km in ${fmtDur(x.a.durationSec)}</div></div>${badge({ code, icon: diff <= 0 ? '✓' : '!', label: diff <= 0 ? fmtDur(-diff) + ' onder doel' : fmtDur(diff) + ' boven doel' })}</div>`;
+    return `<div class="pred-line"><div><div class="muted">${l}</div><div class="pred-big">${fmtDur(x.t)}</div><div class="muted small">${fmtDate(x.a.date, { year: true })} · ${fmtKm(x.km, 2)} km in ${fmtDur(x.sec)}${x.a.test ? ' (test)' : ''}</div></div>${badge({ code, icon: diff <= 0 ? '✓' : '!', label: diff <= 0 ? fmtDur(-diff) + ' onder doel' : fmtDur(diff) + ' boven doel' })}</div>`;
   };
   html += line(pg.best, 'Beste prognose');
   if (pg.recent && pg.recent !== pg.best) html += line(pg.recent, 'Beste van de laatste 6 weken');
@@ -649,7 +652,7 @@ function predDetail(pg) {
   html += `<p class="muted">Doel <b>${fmtDur(g)}</b> (${fmtPace(g / MARA)}/km). De stippellijn in de grafiek is je doel; elke punt is één loop van 10 km of langer.</p>
     <div class="chart" id="chPred"></div>
     <details class="table"><summary>Hoe werkt het?</summary><ul class="steps">
-      <li>Elke loop van 10 km of langer wordt omgerekend naar 42,2 km met de formule van Riegel: tijd × (42,195 / afstand)<sup>1,06</sup>. Loopband telt mee.</li>
+      <li>Elke loop van 10 km of langer wordt omgerekend naar 42,2 km met de formule van Riegel: tijd × (42,195 / afstand)<sup>1,06</sup>. Loopband telt mee. Bij een test telt alleen het snelle stuk, zonder in- en uitlopen.</li>
       <li>Rustige lopen geven een te langzame prognose, want je liep ze niet voluit. Daarom telt de <b>beste</b> loop: een halve marathon of test geeft het eerlijkste beeld.</li>
       <li>Zie het als richting. Warmte, wind en voeding op de dag zelf maken ook verschil.</li>
     </ul></details>`;
@@ -788,7 +791,8 @@ function renderMore() {
     if (!(maxHr > 120 && maxHr < 230)) return err('Controleer de maximale hartslag.');
     if (!(restHr > 25 && restHr < maxHr - 40)) return err('Controleer de rusthartslag.');
     if (!(gs > 7200 && gs < 8 * 3600)) return err('Schrijf de doeltijd als 4:00:00.');
-    store.put({ ...S(), id: 'settings', kind: 'settings', owner: E.owner.value.trim() || OWNER_DEFAULT, maxHr, restHr, goalSec: gs });
+    store.put({ ...S(), id: 'settings', kind: 'settings', owner: E.owner.value.trim() || OWNER_DEFAULT, maxHr, restHr });
+    if (gs !== goalSec()) doel.zet(gs);
     toast('Instellingen opgeslagen'); renderMore();
   });
 
@@ -872,6 +876,8 @@ document.addEventListener('click', async (e) => {
     case 'goal-edit': body.openGoalForm(id); break;
     case 'check-feel': check.quickFeel(Number(t.dataset.v)); break;
     case 'check-edit': check.openForm(); break;
+    case 'check-nagekeken': if (confirm('Heeft een arts ernaar gekeken, en mag je weer trainen?')) { check.nagekeken(); toast('Opgeslagen'); route(); } break;
+    case 'doel-kies': doel.kies(Number(t.dataset.v)); toast('Doeltijd opgeslagen'); route(); break;
     case 'shoe-new': schoenen.openForm(); break;
     case 'shoe-edit': schoenen.openForm(id); break;
     case 'fit-edit': fitness.openForm(); break;
@@ -970,12 +976,22 @@ store.subscribe((source) => {
 
 route();
 sync.sync();
-koppeling.onStart(toast);
+// Nieuwe lopen en herstelcijfers ophalen: bij openen en elke keer dat je terugkeert naar de app.
+let haalt = false;
+async function ophalen() {
+  if (haalt) return;
+  haalt = true;
+  try {
+    await koppeling.onStart(toast);
+    if (await coach.refresh().catch(() => false) && current === '') safeRerender();
+    if (await zoekTests().catch(() => 0)) safeRerender();
+  } finally { haalt = false; }
+}
+ophalen();
 planSync();
-coach.refresh().then((ch) => { if (ch && current === "") safeRerender(); }).catch(() => { /* geen wellness */ });
 window.addEventListener('online', () => sync.sync());
 window.addEventListener('offline', () => sync.sync());
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { sync.sync(); safeRerender(); } });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { sync.sync(); safeRerender(); ophalen(); } });
 setInterval(() => { if (document.visibilityState === 'visible') sync.sync(); }, 5 * 60 * 1000);
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {

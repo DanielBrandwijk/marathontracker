@@ -1,6 +1,8 @@
 // Wat je al bereikt hebt: mijlpalen, toen en nu, en een duwtje om door te gaan.
 import * as store from './store.js';
 import * as plan from './plan.js';
+import { isEasyRun as easy } from './check.js';
+import { halveTijd } from './test.js';
 import { measurements } from './body.js';
 import { todayISO, addDays, mondayOf, daysBetween, fmtDate, fmtDur, fmtPace, fmtKm, esc } from './util.js';
 
@@ -8,8 +10,6 @@ const COUNT_FROM = '2026-08-01'; // lopen tellen vanaf augustus 2026
 const runs = () => store.all('act')
   .filter((a) => a.category === 'run' && a.distanceKm >= 2 && a.date >= COUNT_FROM)
   .sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
-const easy = (a) => !/interval|tempo|wedstrijd/i.test(a.type || '');
-const isHalf = (a) => a.distanceKm >= 21 && a.distanceKm <= 22.2 && a.durationSec;
 
 // ---------- mijlpalen ----------
 export function milestones() {
@@ -29,7 +29,7 @@ export function milestones() {
   const longest = rs.reduce((m, a) => Math.max(m, a.distanceKm), 0);
   LR.forEach(([k, t]) => { const a = rs.find((x) => x.distanceKm >= k - 0.05); out.push({ group: 'lr', icon: '↗', title: t, date: a ? a.date : null, cur: longest, target: k, unit: 'km' }); });
   // Halve marathon-tijden
-  const halves = rs.filter(isHalf);
+  const halves = rs.map((a) => ({ date: a.date, durationSec: halveTijd(a) })).filter((a) => a.durationSec);
   const bestHalf = halves.length ? Math.min(...halves.map((a) => a.durationSec)) : null;
   [[7200, 'Halve marathon onder 2:00'], [6900, 'Halve marathon onder 1:55']].forEach(([s, t]) => {
     const a = halves.find((x) => x.durationSec < s);

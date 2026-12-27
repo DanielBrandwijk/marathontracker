@@ -73,19 +73,26 @@ export function weekSoort(start) {
   if (!w) return gewoon;
   const f = w.focus || '';
   if (w.status === 'ziek') return { soort: 'geen', titel: 'Geen kracht', tekst: 'Je staat deze week op ziek. Begin weer als je helemaal beter bent.' };
-  if (plan.raceIn(w) || /geen kracht/i.test(f)) return { soort: 'geen', titel: 'Geen kracht', tekst: 'Wedstrijdweek: je benen moeten fris zijn.' };
-  if (/herstel na de marathon/i.test(f)) return { soort: 'geen', titel: 'Geen kracht', tekst: 'Herstelweek na de marathon. Rustig wandelen of fietsen mag.' };
-  if (/alleen licht/i.test(f) || w.fase === 'Rotterdam') return { soort: 'licht', titel: 'Lichte week', tekst: 'Hoogstens 2 sets, met ongeveer de helft van je gewone gewicht. Je hoort er niet moe van te worden.' };
+  const k = plan.krachtSoort(w);
+  if (k === 'geen') return { soort: 'geen', titel: 'Geen kracht', tekst: 'Wedstrijdweek: je benen moeten fris zijn.' };
+  if (k === 'herstel') return { soort: 'geen', titel: 'Geen kracht', tekst: 'Herstelweek na de marathon. Rustig wandelen of fietsen mag.' };
+  if (k === 'licht') return { soort: 'licht', titel: 'Lichte week', tekst: 'Hoogstens 2 sets, met ongeveer de helft van je gewone gewicht. Je hoort er niet moe van te worden.' };
   if (/piekweek/i.test(f)) return { soort: 'piek', titel: 'Piekweek', tekst: 'Hoogstens 2 sets voor je benen, vanwege je langste duurloop. De rest blijft gelijk.' };
   if (/herstelweek|testweek/i.test(f)) return { soort: 'minder', titel: /testweek/i.test(f) ? 'Testweek' : 'Herstelweek', tekst: 'Oefeningen van 3 sets doe je met 2 sets, met je gewone gewicht.' };
   if (start >= '2026-12-28' && start <= '2027-01-04') return { soort: 'minder', titel: 'Opstartweek', tekst: 'Begin licht: hoogstens 2 sets, en stop als je nog 4 herhalingen over hebt. Zo krijg je minder spierpijn bij je lange duurloop.' };
   return gewoon;
 }
 
+// Bij een gevoelige knie: lichtere leg press en de muurzit in plaats van de step-down.
+const RUSTIGE_KNIE = {
+  'machine-leg-press': { sets: 2, doel: '12, licht en minder diep', werk: 45 },
+  'single-leg-step-down': { id: 'wall-sit', sets: 3, doel: '30–45 sec', kant: undefined, werk: 40 }
+};
+
 /** De training van een dag, met het aantal sets voor deze week. */
-export function training(dag, start) {
+export function training(dag, start, knie = false) {
   const t = TRAININGEN[dag], week = weekSoort(start);
-  const delen = t.delen.map(([naam, lijst]) => [naam, lijst.map((x) => ({
+  const delen = t.delen.map(([naam, lijst]) => [naam, lijst.map((x) => (knie && RUSTIGE_KNIE[x.id] ? { ...x, ...RUSTIGE_KNIE[x.id] } : x)).map((x) => ({
     ...x, sets: ['minder', 'licht'].includes(week.soort) || (week.soort === 'piek' && x.benen) ? Math.min(2, x.sets) : x.sets
   }))]);
   return { ...t, week, delen, minuten: minuten(t, delen) };

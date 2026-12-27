@@ -12,7 +12,10 @@ const read = () => { try { return JSON.parse(localStorage.getItem(KEY)) || null;
 
 export async function refresh(force = false) {
   const c = read();
-  if (!force && c && Date.now() - c.at < 3 * 3600e3) return false;
+  // Zijn de cijfers van vandaag er nog niet, kijk dan na een half uur opnieuw.
+  const nu = c && (c.days || []).find((d) => d.date === todayISO());
+  const wacht = nu && (nu.hrv != null || nu.sleep != null) ? 3 * 3600e3 : 1800e3;
+  if (!force && c && Date.now() - c.at < wacht) return false;
   if (!sync.loggedIn || !sync.loggedIn()) return false;
   const res = await sync.fn('intervals', { action: 'wellness', oldest: addDays(todayISO(), -42) });
   localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), days: res.days || [] }));
@@ -58,6 +61,11 @@ export function advice(todayPlan, today = todayISO()) {
   }
   if (chk && chk.feel && chk.feel <= 2) bad.push('je voelt je ' + (chk.feel === 1 ? 'slecht' : 'matig'));
 
+  // Alleen iets over herstel zeggen als er iets van vandaag bekend is.
+  const t0 = (rec && rec.t) || {};
+  const bekend = t0.hrv != null || t0.rhr != null || t0.sleep != null || !!(chk && chk.feel);
+  const start = bad.length ? `Let op: ${bad.join(', ')}. ` : bekend ? 'Je herstel ziet er goed uit. ' : 'Van vandaag zijn er nog geen herstelgegevens, dus ga af op je gevoel. ';
+
   let main;
   if (bad.length >= 2 && isRun) {
     main = { level: 'warn', title: 'Vandaag rustig aan', text: `${cap(bad.join(', '))}. ${quality ? 'Maak van de kwaliteitstraining een rustige loop van ongeveer de helft, onder 145 bpm.' : 'Loop korter dan gepland en houd het onder 145 bpm, of neem een rustdag.'}` };
@@ -68,7 +76,7 @@ export function advice(todayPlan, today = todayISO()) {
   } else if (isRun && todayPlan.lang && todayPlan.km) {
     main = { level: 'good', title: 'Lange duurloop', text: `Stop bij ${fmtKm(todayPlan.km, 0)} km, ook als het lekker gaat. Houd het rustig: onder ${EASY_HR} bpm. Extra kilometers kosten je dagen herstel.` };
   } else if (isRun) {
-    main = { level: 'good', title: 'Train zoals gepland', text: quality ? 'Je herstel ziet er goed uit. Loop de herhalingen in het voorgeschreven tempo, niet sneller.' : `Je herstel ziet er goed uit. Houd het echt rustig: onder ${EASY_HR} bpm, ook als het makkelijk voelt.` };
+    main = { level: 'good', title: 'Train zoals gepland', text: start + (quality ? 'Loop de herhalingen in het voorgeschreven tempo, niet sneller.' : `Houd het echt rustig: onder ${EASY_HR} bpm, ook als het makkelijk voelt.`) };
   } else {
     main = { level: 'good', title: /sportschool/i.test(planned) ? 'Sportschooldag' : 'Rustdag', text: /sportschool/i.test(planned) ? 'Kracht houdt je benen sterk voor de laatste kilometers. Geen hardlopen vandaag.' : 'Rust is ook training: je lichaam wordt sterker tijdens herstel.' };
   }

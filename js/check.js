@@ -1,5 +1,6 @@
 // Hartslagcheck bij rustige lopen, en dagelijks bijhouden hoe je je voelt (klachten, fitheid).
 import * as store from './store.js';
+import * as plan from './plan.js';
 import { todayISO, addDays, daysBetween, fmtDate, esc } from './util.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -8,7 +9,7 @@ export function init(ctx) { ui = ctx; }
 
 // ---------- hartslag ----------
 export const EASY_HR = 145;
-export const isEasyRun = (a) => a.category === 'run' && /rustig|lange|herstel/i.test(a.type || '');
+export const isEasyRun = (a) => a.category === 'run' && /rustig|lange|herstel/i.test(a.type || '') && !plan.zwaarGepland(a);
 // true = rustig gebleven, false = te hard, null = niet van toepassing / geen hartslag
 export function hrOk(a) {
   if (!isEasyRun(a) || !a.avgHr) return null;
@@ -40,13 +41,22 @@ const RED = ['borst', 'duizelig'];
 const AMBER = ['ziek', 'moe', 'slaap', 'knie', 'heup', 'kuit', 'voet', 'rug'];
 export const checks = () => store.all('check').sort((a, b) => b.date.localeCompare(a.date));
 
-// Waarschuwing: rood bij borstpijn of duizeligheid in de laatste 7 dagen, oranje bij ziek/moe/pijn in de laatste 3 dagen.
+// Rode klachten blijven staan tot je aangeeft dat ernaar gekeken is.
+const ROOD_VANAF = '2026-12-20';
+const openRood = (today) => checks().filter((c) => c.date >= ROOD_VANAF && c.date <= today && !c.nagekeken && (c.complaints || []).some((k) => RED.includes(k)));
+export function nagekeken() {
+  store.putMany(openRood(todayISO()).map((c) => ({ ...c, nagekeken: todayISO() })));
+}
+/** Kniepijn doorgegeven vandaag of in de twee dagen ervoor? */
+export const knie = (today = todayISO()) => checks().some((c) => c.date <= today && daysBetween(c.date, today) <= 2 && (c.complaints || []).includes('knie'));
+
+// Waarschuwing: rood bij borstpijn of duizeligheid, oranje bij ziek/moe/pijn in de laatste 3 dagen.
 export function warning(today = todayISO()) {
   const recent = checks().filter((c) => c.date <= today && daysBetween(c.date, today) <= 7);
-  const red = recent.filter((c) => (c.complaints || []).some((k) => RED.includes(k)));
+  const red = openRood(today);
   if (red.length) {
     const ks = [...new Set(red.flatMap((c) => c.complaints.filter((k) => RED.includes(k))))].map((k) => COMPLAINTS[k].toLowerCase());
-    return { level: 'bad', title: 'Eerst laten nakijken', text: `Je had de afgelopen week ${ks.join(' en ')}. Train niet hard tot een arts ernaar heeft gekeken. Rustig wandelen mag.` };
+    return { level: 'bad', title: 'Eerst laten nakijken', text: `Je gaf op ${fmtDate(red[0].date, { weekday: false })} aan: ${ks.join(' en ')}. Train niet tot een arts ernaar heeft gekeken. Rustig wandelen mag. Heb je nu pijn op de borst, bel dan 112.` };
   }
   const near = recent.filter((c) => daysBetween(c.date, today) <= 3);
   const amb = near.filter((c) => (c.complaints || []).some((k) => AMBER.includes(k)) || (c.feel && c.feel <= 2));
@@ -58,7 +68,7 @@ export function warning(today = todayISO()) {
 }
 export function warningHtml() {
   const w = warning();
-  return w ? `<section class="card warncard w-${w.level}"><h2>${esc(w.title)}</h2><p>${esc(w.text)}</p></section>` : '';
+  return w ? `<section class="card warncard w-${w.level}"><h2>${esc(w.title)}</h2><p>${esc(w.text)}</p>${w.level === 'bad' ? '<button class="btn btn-secondary" type="button" data-act="check-nagekeken">Een arts heeft ernaar gekeken</button>' : ''}</section>` : '';
 }
 
 export function feelInlineHtml() {

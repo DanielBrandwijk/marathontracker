@@ -2,7 +2,7 @@
 import * as store from './store.js';
 import * as sync from './sync.js';
 import { fmtDate, fmtDur, fmtPace, fmtKm, esc } from './util.js';
-import { EASY_HR } from './check.js';
+import { EASY_HR, isEasyRun } from './check.js';
 import * as vergelijk from './vergelijk.js';
 import * as voeding from './voeding.js';
 import * as routekaart from './routes.js';
@@ -146,7 +146,7 @@ export function bodyHtml(a, d) {
   const zt = zoneTimes(s);
   const dc = decoupling(s);
   let html = '';
-  const isEasy = /rustig|lange|herstel/i.test(a.type || '');
+  const isEasy = isEasyRun(a);
   if (dc != null) {
     const code = dc < 5 ? 'good' : dc < 8 ? 'warn' : 'bad';
     const txt = dc < 5 ? 'Je hartslag bleef stabiel bij hetzelfde tempo: je duurvermogen is goed.'

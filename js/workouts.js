@@ -2,12 +2,15 @@
 import * as store from './store.js';
 import * as plan from './plan.js';
 import * as sync from './sync.js';
-import { addDays, todayISO, fmtKm, esc } from './util.js';
+import { warning } from './check.js';
+import { addDays, todayISO, fmtKm, fmtPace, esc } from './util.js';
 
 const KEY = 'marathontracker.workouts';
 export const P = {
-  R: { p: '6:15-6:45/km Pace', s: 390 }, DRIB: { p: '6:45-7:45/km Pace', s: 435 },
-  MT: { p: '5:35-5:45/km Pace', s: 340 }, DR: { p: '5:15-5:30/km Pace', s: 322 },
+  get R() { const [a, b] = plan.rustigSec(); return { p: `${fmtPace(a)}-${fmtPace(b)}/km Pace`, s: (a + b) / 2 }; },
+  DRIB: { p: '6:45-7:45/km Pace', s: 435 },
+  get MT() { const s = plan.mtSec(); return { p: `${fmtPace(s - 5)}-${fmtPace(s + 5)}/km Pace`, s }; },
+  DR: { p: '5:15-5:30/km Pace', s: 322 },
   IV: { p: '4:55-5:05/km Pace', s: 300 }, VS: { p: '4:30-4:50/km Pace', s: 280 }
 };
 const round = (v) => Math.max(0.5, Math.round(v * 2) / 2);
@@ -66,9 +69,13 @@ export function build(text, km) {
   return out();
 }
 
+// Pijn op de borst of duizelig en nog niet nagekeken: geen trainingen op je horloge.
+const gestopt = () => (warning() || {}).level === 'bad';
+
 // Alle geplande lopen vanaf een datum. Al gelopen op een andere dag, of een week ziek/gemist? Dan valt de training weg.
 export function events(from = todayISO(), acts = store.all('act')) {
   const out = [];
+  if (gestopt()) return out;
   for (const w of plan.weeks()) {
     if (plan.weekEnd(w) < from || w.status === 'ziek' || w.status === 'gemist') continue;
     const race = plan.raceIn(w);
@@ -137,6 +144,7 @@ export async function autoSync() {
 }
 
 export function cardHtml() {
+  if (gestopt()) return '<section class="card" id="woCard"><h2>Schema op je horloge</h2><p>Staat op pauze. Zodra je op Overzicht aangeeft dat je klacht is nagekeken, komen je trainingen terug in de kalender.</p></section>';
   const m = meta();
   const n = events().length;
   const when = m.at ? new Date(m.at).toLocaleString('nl-NL', { dateStyle: 'medium', timeStyle: 'short' }) : null;

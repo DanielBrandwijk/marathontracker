@@ -2,7 +2,7 @@
 // daarna 3 weken naar Rotterdam (11 april 2027).
 // Vast weekritme: ma sportschool (nooit hardlopen), di rust, wo kwaliteit, do sportschool, vr rustig, za/zo lange duurloop.
 import * as store from './store.js';
-import { addDays, fmtKm } from './util.js';
+import { addDays, mondayOf, daysBetween, fmtKm, fmtPace, fmtDur } from './util.js';
 
 export const MARATHON = { date: '2027-03-20', name: 'Marathon', short: 'za 20 maart' };
 export const ROTTERDAM = { date: '2027-04-11', name: 'Marathon Rotterdam', short: 'zo 11 april' };
@@ -41,8 +41,33 @@ const DEFAULTS = [
   ["2027-04-05", "Rotterdam", "6 km met 3×1 km marathontempo", 6, "20' los + 3 versnellingen", 3, "Marathon Rotterdam zo 11 april", 42.2, 1, "Geen kracht; extra slapen en koolhydraten laden"]
 ];
 
+// ---------- marathontempo volgt je doeltijd ----------
+const MARA = 42.195;
+const GOAL = 4 * 3600;
+const S = () => store.get('settings') || {};
+// Doeltijd die op een datum gold: een nieuwe doeltijd verandert de beoordeling van oude lopen niet.
+export function doelOp(date) {
+  const s = S(), oud = date && (s.doelen || []).find((x) => date < x.tot);
+  return oud ? oud.sec : s.goalSec || GOAL;
+}
+// Hele seconden per km die net onder de doeltijd uitkomen (4:00:00 wordt 5:41/km).
+const racePace = (goal) => Math.floor((goal - 1) / MARA);
+/** Marathontempo in seconden per km voor de trainingen: 4:00:00 geeft 5:40. */
+export const mtSec = (date) => racePace(doelOp(date)) - 1;
+/** Rustig tempo [snel, langzaam]: vast, maar nooit sneller dan je marathontempo. */
+export const rustigSec = () => { const lo = Math.max(375, Math.ceil((mtSec() + 10) / 5) * 5); return [lo, lo + 30]; };
+const kmu = (sec) => fmtKm(3600 / sec, 1);
+/** Zet het tempo dat bij de doeltijd hoort in een trainingstekst. */
+export const metTempo = (t, goal = S().goalSec || GOAL) => (t || '')
+  .replace(/(marathontempo \()\d:\d\d(\/km\))/i, `$1${fmtPace(racePace(goal) - 1)}$2`)
+  .replace(/(Marathon za 20 maart \()\d:\d\d(\/km\))/, `$1${fmtPace(racePace(goal))}$2`);
+function raceTekst() {
+  const a = (store.get('race-' + MARATHON.date) || {}).a || racePace(S().goalSec || GOAL) * MARA;
+  return `Doeltempo ${fmtPace(Math.round(a / MARA))}/km (eindtijd ${fmtDur(a).replace(/:\d\d$/, '')}) · zie je wedstrijdplan`;
+}
+
 function fromRow([start, fase, woT, wo, vrT, dov, langT, lang, gym, focus]) {
-  return { id: 'week-' + start, kind: 'week', v: SCHEMA_V, start, fase, ma: 0, woT, wo, vrT, dov, langT, lang, gym, focus, status: 'normaal' };
+  return { id: 'week-' + start, kind: 'week', v: SCHEMA_V, start, fase, ma: 0, woT: metTempo(woT), wo, vrT, dov, langT: metTempo(langT), lang, gym, focus, status: 'normaal' };
 }
 export const defaultWeeks = () => DEFAULTS.map(fromRow);
 export function defaultFor(start) { const r = DEFAULTS.find((x) => x[0] === start); return r ? fromRow(r) : null; }
@@ -103,10 +128,26 @@ export function evaluate(w, st, today) {
   return { code: 'bad', icon: '✕', label: 'Achter', kmR, lrR };
 }
 
-// Tempozones (vast, uit je eigen data). Loopbandsnelheid staat erbij in km/u.
+/** Hoe zwaar mag kracht deze week? Het schema en de pagina Kracht gebruiken dezelfde regel. */
+export function krachtSoort(w) {
+  const f = w.focus || '';
+  if (raceIn(w) || /geen kracht/i.test(f)) return 'geen';
+  if (/herstel na de marathon/i.test(f) || w.start === addDays(mondayOf(MARATHON.date), 7)) return 'herstel';
+  return /alleen licht/i.test(f) || w.fase === 'Rotterdam' ? 'licht' : 'gewoon';
+}
+
+/** Hoort bij deze loop een training met tempo, of is het een wedstrijd? Dan telt hij niet als rustige loop. */
+export function zwaarGepland(a) {
+  if ([MARATHON, ROTTERDAM].some((r) => r.date === a.date) && a.distanceKm >= 40) return true;
+  const w = store.get('week-' + mondayOf(a.date));
+  if (!w || daysBetween(w.start, a.date) < 5 || !(a.distanceKm >= w.lang * 0.6)) return false;
+  return /voluit|marathontempo|drempel/i.test(w.langT || '');
+}
+
+// Tempozones (uit je eigen data; marathontempo volgt je doeltijd). Loopbandsnelheid staat erbij in km/u.
 export const ZONES = {
-  rustig: 'Rustig: onder 145 bpm (6:15–6:45/km · loopband 8,9–9,6 km/u)',
-  mt: 'Marathontempo: 5:40/km (loopband 10,6 km/u)',
+  get rustig() { const [a, b] = rustigSec(); return `Rustig: onder 145 bpm (${fmtPace(a)}–${fmtPace(b)}/km · loopband ${kmu(b)}–${kmu(a)} km/u)`; },
+  get mt() { const s = mtSec(); return `Marathontempo: ${fmtPace(s)}/km (loopband ${kmu(s)} km/u)`; },
   drempel: 'Drempel: 5:15–5:30/km, 160–166 bpm (loopband 10,9–11,4 km/u)',
   interval: 'Interval: 4:55–5:05/km, boven 165 bpm (loopband 11,8–12,2 km/u)'
 };
@@ -130,10 +171,11 @@ export const runSlots = (w) => [
 export function dayPlan(w, s, weekActs = []) {
   const race = raceIn(w);
   const done = (days, cat) => weekActs.some((a) => a.category === cat && days.includes(new Date(a.date + 'T12:00').getDay()));
-  const light = /licht/i.test(w.focus || '');
-  const noGym = /geen kracht/i.test(w.focus || '');
+  const soort = krachtSoort(w);
+  const light = soort === 'licht';
+  const noGym = soort === 'geen' || soort === 'herstel';
   const rows = [
-    { d: 'Ma', done: done([1], 'gym'), t: noGym ? 'Rust of 20\' crosstrainer heel rustig – niet hardlopen' : 'Sportschool: 20\' crosstrainer (±130 bpm) + bovenlichaam – niet hardlopen', hr: '' },
+    { d: 'Ma', done: done([1], 'gym'), t: noGym ? 'Rust of 20\' crosstrainer heel rustig – niet hardlopen' : light ? 'Sportschool licht: 20\' crosstrainer (±130 bpm) + bovenlichaam – niet hardlopen' : 'Sportschool: 20\' crosstrainer (±130 bpm) + bovenlichaam – niet hardlopen', hr: '' },
     { d: 'Di', done: false, t: 'Rust (wandelen of fietsen mag)', hr: '' },
     { d: 'Wo', done: done([3], 'run'), t: w.wo ? `${w.woT || 'Kwaliteitstraining'} · ±${fmtKm(w.wo)} km` : (w.woT || 'Rust'), hr: w.wo ? hrFor(w.woT || 'drempel') : '' },
     { d: 'Do', done: done([4], 'gym'), t: noGym ? 'Geen kracht' : light ? 'Sportschool licht – full body' : 'Sportschool full body, accent op benen', hr: '' },
@@ -157,7 +199,7 @@ export function dayPlan(w, s, weekActs = []) {
   }
   if (race) {
     rows.push({ d: race.date === MARATHON.date ? 'Za' : 'Zo', race: true, done: weekActs.some((a) => a.date === race.date && a.distanceKm >= 40),
-      t: `${race.name} – 42,2 km`, hr: race === MARATHON ? 'Doeltempo 5:41/km (eindtijd 3:59) · zie je wedstrijdplan' : 'Rustig starten · zie je wedstrijdplan' });
+      t: `${race.name} – 42,2 km`, hr: race === MARATHON ? raceTekst() : 'Rustig starten · zie je wedstrijdplan' });
   } else {
     rows.push({ d: w.langDag === 'za' ? 'Za' : w.langDag === 'zo' ? 'Zo' : 'Za/zo', lang: true, km: w.lang, done: done([0, 6], 'run'), t: `${w.langT || 'Lange duurloop'} · ${fmtKm(w.lang)} km`, hr: hrFor(w.langT || 'rustig') });
   }

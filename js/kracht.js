@@ -1,6 +1,7 @@
 // Kracht: lijst met oefeningen en per oefening een 3D-model dat je kunt draaien. De speler en modellen laden pas als je ze nodig hebt.
 import { OEFENINGEN, GROEPEN, SPIEREN } from './oefeningen.js';
 import { KNIE, training, weekVan, doelTekst } from './krachttraining.js';
+import * as check from './check.js';
 import { esc, todayISO, fmtDate, addDays } from './util.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -39,14 +40,17 @@ function lijstHtml() {
 }
 
 function knieHtml() {
-  return `<section class="card"><h2>Advies voor je knieën</h2><ul class="kruitleg">
+  return `<section class="card"><h2>Advies voor je knieën</h2>${knieAdvies()}</section>`;
+}
+function knieAdvies() {
+  return `<ul class="kruitleg">
     <li><b>Train ze twee keer per week.</b> Sterke bovenbenen, heupen en kuiten vangen meer op bij het lopen. Reken op zes tot twaalf weken voor je verschil merkt.</li>
     <li><b>Kijk naar je knie.</b> Laat hem in de richting van je tenen wijzen en niet naar binnen vallen.</li>
     <li><b>Begin klein.</b> Eerst minder diep en zonder gewicht, daarna dieper en pas dan zwaarder.</li>
     <li><b>Pas op met bijtellen.</b> Verhoog niet in dezelfde week je kilometers en je gewicht op beenoefeningen.</li>
     <li><b>Loop met kortere passen.</b> Ongeveer 5% meer passen per minuut op hetzelfde tempo geeft minder druk op je knie.</li>
     <li><b>Licht gevoel mag.</b> Hoogstens 3 op een schaal van 10, en de volgende ochtend weer weg. Is het erger, neem dan minder gewicht of diepte.</li></ul>
-    <p class="note-warn">Ga naar je huisarts of fysiotherapeut als je knie dik wordt, op slot schiet of erdoorheen zakt, als je er niet op kunt staan, of als de pijn na twee weken rustiger aan doen blijft. Dit is algemeen advies.</p></section>`;
+    <p class="note-warn">Ga naar je huisarts of fysiotherapeut als je knie dik wordt, op slot schiet of erdoorheen zakt, als je er niet op kunt staan, of als de pijn na twee weken rustiger aan doen blijft. Dit is algemeen advies.</p>`;
 }
 
 // ---------- offline bewaren ----------
@@ -102,28 +106,32 @@ async function bewaar(view, { alle, over, kast }) {
 
 // ---------- training ----------
 function toonTraining(view, dag) {
-  const start = weekVan(dag, todayISO()), t = training(dag, start), geen = t.week.soort === 'geen';
+  const start = weekVan(dag, todayISO()), knie = check.knie(), rood = (check.warning() || {}).level === 'bad';
+  const t = training(dag, start, knie), geen = rood || t.week.soort === 'geen';
   vanaf = dag;
   const code = { gewoon: 'good', geen: 'bad' }[t.week.soort] || 'warn';
   view.innerHTML = `<a class="link back" href="#/kracht">← Krachtoefeningen</a><h1>${t.naam}: ${t.titel.toLowerCase()}</h1>
     <p class="lead">${fmtDate(addDays(start, dag === 'ma' ? 0 : 3))}${geen ? '' : ` · ongeveer ${t.minuten} minuten`}</p>
-    <section class="card"><span class="pill pill-${code}">${t.week.titel}</span><p>${t.week.tekst}</p>${geen ? '' : `<p class="muted">${t.start}</p>`}</section>
+    ${knie && !rood ? '' : check.warningHtml()}
+    ${rood ? '' : `<section class="card"><span class="pill pill-${code}">${t.week.titel}</span><p>${t.week.tekst}</p>${geen ? '' : `<p class="muted">${t.start}</p>`}</section>`}
+    ${knie && !geen ? `<section class="card warncard w-warn"><h2>Rustig aan met je knie</h2><p>Je gaf net kniepijn door. ${dag === 'do' ? 'Daarom doe je de leg press lichter en de muurzit in plaats van de step-down.' : 'Deze training is licht voor je knieën.'} Doet een oefening meer pijn dan 3 op 10, sla hem dan over.</p><details class="table"><summary>Advies voor je knieën</summary>${knieAdvies()}</details></section>` : ''}
     ${geen ? '' : t.delen.map(([naam, lijst]) => `<section class="card"><h2>${naam}</h2><ul class="krlijst">${lijst.map((x) => {
       const o = OEFENINGEN.find((y) => y.id === x.id);
       return `<li><a href="#/kracht/${o.id}"><span><b>${esc(o.naam)}</b><small>${esc(o.met)} · rust ${x.rust >= 120 ? x.rust / 60 + ' min' : x.rust + ' sec'}</small></span><span class="krdoel">${doelTekst(x)}</span></a></li>`;
-    }).join('')}</ul></section>`).join('') + (t.knie ? `<p class="hint">${t.knie}</p>` : '')}`;
+    }).join('')}</ul></section>`).join('') + (t.knie && !knie ? `<p class="hint">${t.knie}</p>` : '')}`;
   view.querySelectorAll('.krlijst').forEach((l) => l.addEventListener('click', (e) => { if (e.target.closest('a')) lijstY = window.scrollY; }));
   window.scrollTo(0, lijstY || 0);
   lijstY = null;
 }
 const trainingKnop = (dag) => {
-  const t = training(dag, weekVan(dag, todayISO()));
+  const t = training(dag, weekVan(dag, todayISO()), check.knie());
   return `<a class="card cardlink" href="#/kracht/${dag}"><h2>${t.naam}</h2><p class="muted">${t.titel}<br>${t.week.soort === 'geen' ? 'Deze week niet' : `±${t.minuten} min`} →</p></a>`;
 };
 
 function toonLijst(view) {
   vanaf = '';
   view.innerHTML = `<a class="link back" href="#/trainingen">← Trainingen</a><h1>Kracht</h1>
+    ${(check.warning() || {}).level === 'bad' ? check.warningHtml() : ''}
     <div class="krdagen">${trainingKnop('ma')}${trainingKnop('do')}</div>
     <div id="krOffline"></div>
     <h2>Alle oefeningen</h2>
@@ -147,7 +155,7 @@ function toonOefening(view, o) {
   // Bij synchroniseren wordt het scherm opnieuw getekend: laat een lopende oefening dan staan.
   if (open && open.o === o && $('#krDoek', view)) return;
   open = { o, fout: null, fouteVorm: true, spier: 0, klaar: false };
-  const inTraining = vanaf && training(vanaf, weekVan(vanaf, todayISO())).delen.flatMap((d) => d[1]).find((x) => x.id === o.id);
+  const inTraining = vanaf && training(vanaf, weekVan(vanaf, todayISO()), check.knie()).delen.flatMap((d) => d[1]).find((x) => x.id === o.id);
   const doel = inTraining ? doelTekst(inTraining) : '';
   view.innerHTML = `<a class="link back" href="#/kracht${vanaf ? '/' + vanaf : ''}">← ${vanaf ? 'Training' : 'Oefeningen'}</a><h1>${esc(o.naam)}</h1>
     <p class="lead">${doel ? `<b>${doel}</b> · ` : ''}${esc(GROEPEN[o.groep])} · ${esc(o.met)}</p>

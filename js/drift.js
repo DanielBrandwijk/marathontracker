@@ -1,6 +1,7 @@
 // Hartslagdrift: hoeveel verandert de verhouding tussen snelheid en hartslag van de eerste naar de tweede helft?
 // De eerste 10 minuten, stops en onbruikbare hartslag tellen niet mee.
 import { controle, kort } from './meting.js';
+import { vakjes } from './cadans.js';
 
 export const INLOPEN = 600;      // seconden
 export const MIN_DUUR = 3600;
@@ -68,7 +69,7 @@ export function maten(p, c) {
 }
 
 /** Controle en maten samen, om bij de loop te bewaren. */
-export function meet(p, pauzes) { const c = controle(p, pauzes); return { ...kort(c), maten: maten(p, c) }; }
+export function meet(p, pauzes) { const c = controle(p, pauzes); return { ...kort(c), maten: maten(p, c), vak: vakjes(p, c) }; }
 
 /**
  * Mag de drift van deze loop meetellen? f = omrekening voor de loopband, grens = tempo in seconden per km.

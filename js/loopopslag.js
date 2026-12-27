@@ -33,6 +33,15 @@ export function bewaar(fit, actId, weg = []) {
     t.objectStore('punten').put({ id: fit.id, punten: p });
   });
 }
+/** Zet de hele back-up in één keer terug: alles of niets. [{ fit, actId, weg }] */
+export const bewaarAlles = (l) => doe('readwrite', (t) => {
+  for (const { fit, actId, weg } of l) {
+    const { punten: p, loop, ...rest } = fit;
+    weg.forEach((id) => { t.objectStore('lopen').delete(id); t.objectStore('punten').delete(id); });
+    t.objectStore('lopen').put({ ...rest, actId, aantal: p.t.length, ingelezen: new Date().toISOString() });
+    t.objectStore('punten').put({ id: fit.id, punten: p });
+  }
+});
 /** Werkt alleen de gegevens bij, niet de meetpunten. */
 export const werkBij = (rec) => doe('readwrite', (t) => { t.objectStore('lopen').put(rec); });
 export const wis = (id) => doe('readwrite', (t) => { t.objectStore('lopen').delete(id); t.objectStore('punten').delete(id); });

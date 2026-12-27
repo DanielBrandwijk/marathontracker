@@ -6,8 +6,11 @@ import { koppel, teltMee } from './koppelfit.js';
 import { schaal, VERSIE } from './meting.js';
 import { meet, oordeel, verloop, GRENS, INLOPEN } from './drift.js';
 import * as charts from './charts.js';
+import { GROEPEN, stukken, gemiddelde, perMaand, MIN_STUKKEN } from './cadans.js';
+import { vatSamen } from './looptekst.js';
+import * as backup from './loopbackup.js';
 import * as meethaal from './meethaal.js';
-import { fmtDate, fmtKm, fmtDur, fmtPace, fromISO, mondayOf, addDays, MAANDEN, parseNum, esc } from './util.js';
+import { fmtDate, fmtKm, fmtDur, fmtPace, fmtNL, fromISO, mondayOf, addDays, todayISO, MAANDEN, parseNum, parseDur, toCSV, downloadFile, esc } from './util.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 let ui = null;
@@ -19,7 +22,7 @@ const lopen = () => store.all('act').filter(teltMee).sort((a, b) => (b.date + (b
 const loopTekst = (a) => `${fmtDate(a.date)}${a.time ? ' ' + a.time : ''} · ${fmtKm(a.distanceKm, 2)} km${a.indoor ? ' · loopband' : ''}`;
 const fitTekst = (f) => `${fmtDate(f.date)} ${f.time} · ${fmtKm(f.afstandM / 1000, 2)} km${f.binnen ? ' · loopband' : ''}`;
 
-export const linkHtml = () => '<a class="card cardlink" href="#/loopanalyse"><h2>Loopanalyse</h2><p class="muted">Hartslagdrift en controle van je metingen →</p></a>';
+export const linkHtml = () => '<a class="card cardlink" href="#/loopanalyse"><h2>Loopanalyse</h2><p class="muted">Hartslagdrift, cadans en staplengte →</p></a>';
 
 const LABEL = {
   gekoppeld: ['good', 'Gekoppeld'], kies: ['warn', 'Kies zelf'], al: ['good', 'Al ingelezen'], dubbel: ['warn', 'Dubbel gekozen'],
@@ -95,6 +98,11 @@ export function bevindingen(a, x) {
   uit.push({
     kop: 'Stops', code: 'good', kort: st.length ? keer(st.length, 'stop', 'stops') : '',
     tekst: st.length ? `${keer(st.length, 'stop', 'stops')}, samen ${fmtDur(st.reduce((s, y) => s + y.tot - y.van, 0))}: ${st.slice(0, 4).map((s) => `na ${fmtDur(s.van)} (${fmtDur(s.tot - s.van)})`).join(', ')}${st.length > 4 ? ' en meer' : ''}. Stops tellen niet mee.` : 'Geen stops gevonden.'
+  });
+  const vk = c.vak;
+  if (vk) uit.push({
+    kop: 'Stappen', code: 'good', kort: vk.factor ? '' : 'geen stappen',
+    tekst: !vk.factor ? 'Deze loop heeft geen stappen. Er is niets ingevuld.' : vk.factor === 2 ? `De meting telt één voet (gemiddeld ${Math.round(vk.gemiddeld)}). De app rekent keer twee: ${Math.round(vk.gemiddeld * 2)} stappen per minuut.` : `De meting telt al beide voeten (gemiddeld ${Math.round(vk.gemiddeld)}).`
   });
   if (a.indoor || x.binnen) {
     const s = schaal(a, x), m = `Het horloge mat ${fmtKm(s.gemeten / 1000, 2)} km, bij je loop staat ${fmtKm(s.doel / 1000, 2)} km.`;
@@ -187,13 +195,144 @@ function tekenTrend({ mee }) {
   const s = el.querySelector('.chart-scroll'); if (s) s.scrollLeft = s.scrollWidth;
 }
 
+// ---------- cadans ----------
+const groepen = () => { const g = meethaal.meta().groepen || {}; return GROEPEN.map((x) => ({ ...x, tempo: g[x.id] || x.tempo })); };
+const isBand = (a, x) => !!(a.indoor || x.binnen);
+const stukVan = (a, x, tempo) => (x.controle && x.controle.vak && x.controle.vak.factor ? stukken(x.controle.vak, tempo, schaal(a, x).f) : []);
+const keuze = { groep: 'duur', band: false };
+const maandNaam = (m) => MAANDEN[Number(m.slice(5)) - 1] + ' ' + m.slice(0, 4);
+const plusMin = (v, d) => { const r = Number(v.toFixed(d)); return r === 0 ? 'gelijk' : (r > 0 ? '+' : '−') + Math.abs(r).toLocaleString('nl-NL', { minimumFractionDigits: d, maximumFractionDigits: d }); };
+function cadansData(alle, opAct) {
+  const g = groepen().find((y) => y.id === keuze.groep);
+  return perMaand(alle.filter((a) => opAct.has(a.id) && isBand(a, opAct.get(a.id)) === keuze.band).map((a) => ({ date: a.date, stukken: stukVan(a, opAct.get(a.id), g.tempo) })));
+}
+function cadansHtml(m) {
+  const knop = (naam, w, aan, t) => `<button class="chip" type="button" data-${naam}="${w}" aria-pressed="${aan}">${t}</button>`;
+  const goed = m.filter((x) => x.genoeg);
+  return `<section class="card" id="cadans"><h2>Cadans en staplengte</h2>
+    <p class="muted">Vergelijkt alleen stukken van 2 minuten met bijna hetzelfde tempo (hooguit 5 seconden per km verschil).</p>
+    <div class="chips" role="group" aria-label="Tempogroep">${groepen().map((g) => knop('groep', g.id, g.id === keuze.groep, `${g.naam} ${fmtPace(g.tempo)}`)).join('')}</div>
+    <div class="chips" role="group" aria-label="Ondergrond">${knop('band', '0', !keuze.band, 'Buiten')}${knop('band', '1', keuze.band, 'Loopband')}</div>
+    ${!m.length ? '<p class="empty">Er zijn geen stukken op dit tempo.</p>' : `
+      ${goed.length > 1 ? '<h3>Stappen per minuut</h3><div class="chart" id="cdStap"></div><h3>Staplengte in meters</h3><div class="chart" id="cdLengte"></div>' : ''}
+      <div class="tbl-wrap"><table><thead><tr><th>Maand</th><th class="num">Stappen/min</th><th class="num">Staplengte</th><th class="num">Stukken</th></tr></thead><tbody>
+      ${m.map((x) => `<tr><td>${maandNaam(x.maand)}</td>${x.genoeg ? `<td class="num">${Math.round(x.stappen)}${x.tegen ? `<br><small>${plusMin(x.dStappen, 0)}</small>` : ''}</td><td class="num">${getal2(x.lengte)} m${x.tegen ? `<br><small>${plusMin(x.dLengte, 2)}</small>` : ''}</td>` : '<td class="num" colspan="2">te weinig</td>'}<td class="num">${x.n}<br><small>${keer(x.lopen, 'loop', 'lopen')}</small></td></tr>`).join('')}</tbody></table></div>
+      <p class="muted small">Klein eronder: het verschil met de maand ervoor. Vanaf ${MIN_STUKKEN} stukken geeft de app een getal. Er is geen ideale cadans: die verschilt per persoon en per tempo.</p>`}
+    <details class="table"><summary>Tempogroepen aanpassen</summary><form id="cdForm" novalidate>
+      ${groepen().map((g) => `<label class="field"><span>${g.naam}, tempo per km</span><input type="text" name="${g.id}" value="${fmtPace(g.tempo)}" placeholder="5:41"></label>`).join('')}
+      <p class="form-error" id="cdErr" hidden></p><button class="btn btn-primary" type="submit">Opslaan</button></form></details></section>`;
+}
+function tekenCadans(m) {
+  const goed = m.filter((x) => x.genoeg);
+  const teken = (id, k, fmt, een) => {
+    const el = document.getElementById(id);
+    if (el) el.innerHTML = charts.line({ width: el.clientWidth, height: 160, label: een, fmtY: fmt, items: goed.map((x) => ({ label: MAANDEN[Number(x.maand.slice(5)) - 1], value: x[k], tip: `${maandNaam(x.maand)}: ${fmt(x[k])} ${een}, ${x.n} stukken` })) });
+  };
+  teken('cdStap', 'stappen', (v) => fmtKm(v, 1), 'stappen per minuut'); teken('cdLengte', 'lengte', (v) => fmtKm(v, 2), 'meter per stap');
+}
+function koppelCadans(view, opnieuw) {
+  const vak = $('#cadans', view);
+  if (!vak) return;
+  vak.addEventListener('click', (e) => {
+    const k = e.target.closest('[data-groep],[data-band]');
+    if (!k) return;
+    if (k.dataset.groep) keuze.groep = k.dataset.groep; else keuze.band = k.dataset.band === '1';
+    opnieuw();
+  });
+  $('#cdForm', vak).addEventListener('submit', (e) => {
+    e.preventDefault();
+    const nieuw = {}, err = $('#cdErr', vak), mis = (t) => { err.textContent = t; err.hidden = false; };
+    for (const g of GROEPEN) { const s = e.target.elements[g.id].value.trim(), v = /^\d{1,2}:[0-5]\d$/.test(s) ? parseDur(s) : null; if (!v || v < 180 || v > 720) return mis(`Vul bij ${g.naam} een tempo in zoals 5:41, tussen 3:00 en 12:00.`); nieuw[g.id] = v; }
+    const l = Object.values(nieuw).sort((p, q) => p - q);
+    if (l[1] - l[0] < 6 || l[2] - l[1] < 6) return mis('Laat tussen de groepen minstens 6 seconden verschil.');
+    meethaal.zetMeta({ groepen: nieuw }); if (document.activeElement) document.activeElement.blur(); ui.toast('Opgeslagen'); return opnieuw();
+  });
+}
+function cadansLoopHtml(a, x) {
+  const vk = x.controle.vak;
+  if (!vk || !vk.factor) return '';
+  const r = groepen().map((g) => ({ g, m: gemiddelde(stukVan(a, x, g.tempo)) }));
+  return `<section class="card"><h2>Cadans en staplengte</h2>${r.some((y) => y.m) ? `<div class="tbl-wrap"><table><thead><tr><th>Tempo</th><th class="num">Stappen/min</th><th class="num">Staplengte</th><th class="num">Minuten</th></tr></thead><tbody>
+    ${r.filter((y) => y.m).map(({ g, m }) => `<tr><td>${g.naam} ${fmtPace(g.tempo)}</td><td class="num">${Math.round(m.stappen)}</td><td class="num">${getal2(m.lengte)} m</td><td class="num">${m.n * 2}</td></tr>`).join('')}</tbody></table></div>`
+    : '<p class="muted">Er zijn geen stukken van 2 minuten op het tempo van een van je groepen.</p>'}
+    <p class="muted small">Gemiddeld over de hele loop: ${Math.round(vk.gemiddeld * vk.factor)} stappen per minuut. ${isFit(x) ? '' : 'Via Intervals.icu kan dit iets lager uitvallen dan uit een Garmin-bestand.'}</p></section>`;
+}
+
+// ---------- wat valt op ----------
+function opvallend(a, x, alle, opAct) {
+  const band = isBand(a, x), o = velOordeel(a, x), rest = alle.filter((b) => b.id !== a.id && opAct.has(b.id) && isBand(b, opAct.get(b.id)) === band);
+  const anderen = o.kan ? rest.map((b) => velOordeel(b, opAct.get(b.id))).filter((r) => r.kan).map((r) => r.drift) : [];
+  let cadans = null;
+  if (!o.kan) {
+    const r = groepen().map((g) => ({ g, s: stukVan(a, x, g.tempo) })).sort((p, q) => q.s.length - p.s.length)[0];
+    if (r.s.length) cadans = { groep: r.g.id, stappen: gemiddelde(r.s).stappen, n: r.s.length, anderen: rest.map((b) => gemiddelde(stukVan(b, opAct.get(b.id), r.g.tempo))).filter((m) => m && m.n >= 2).map((m) => m.stappen) };
+  }
+  return vatSamen({ oordeel: o, controle: x.controle, anderen, cadans });
+}
+
+// ---------- export en back-up ----------
+function exportCsv(alle, opAct) {
+  const nl = (v, d = 1) => (v == null || !isFinite(v) ? '' : Number(v).toLocaleString('nl-NL', { maximumFractionDigits: d, useGrouping: false })), g = groepen();
+  const rijen = [['Datum', 'Tijdstip', 'Ondergrond', 'Afstand (km)', 'Bron', 'Telt mee voor drift', 'Reden', 'Drift (%)', 'Tempo na 10 min (min/km)', 'Hartslag 1e helft', 'Hartslag 2e helft', 'Klimmeters', 'Temperatuur (°C)',
+    'Hartslag ontbreekt (s)', 'Uitschieters (s)', 'Stops', 'Stops (s)', ...g.flatMap((y) => [`${y.naam} ${fmtPace(y.tempo)}: stappen/min`, `${y.naam}: staplengte (m)`, `${y.naam}: stukken van 2 min`]), 'Wat valt op', 'Zekerheid']];
+  for (const a of [...alle].reverse()) {
+    const x = opAct.get(a.id);
+    if (!x || !x.controle) continue;
+    const c = x.controle, o = velOordeel(a, x), h = c.maten.helften, st = c.stops.filter((s) => !s.rand), v = opvallend(a, x, alle, opAct);
+    rijen.push([fmtNL(a.date), a.time || '', isBand(a, x) ? 'Loopband' : 'Buiten', nl(a.distanceKm, 2), isFit(x) ? 'Garmin-bestand' : 'Intervals.icu', o.kan ? 'ja' : 'nee', o.reden || '', o.kan ? nl(o.drift) : '', o.kan ? fmtPace(o.tempo) : '',
+      o.kan ? nl(h[0].hs, 0) : '', o.kan ? nl(h[1].hs, 0) : '', nl(klim(a, x), 0), nl(temps()[a.id] ?? c.maten.temp), nl(c.ontbreekt, 0), nl(c.raar, 0), st.length, nl(st.reduce((s, y) => s + y.tot - y.van, 0), 0),
+      ...g.flatMap((y) => { const m = gemiddelde(stukVan(a, x, y.tempo)); return m ? [nl(m.stappen, 0), nl(m.lengte, 2), m.n] : ['', '', 0]; }), v.zin, `${v.zeker}: ${v.reden}`]);
+  }
+  downloadFile(`Loopanalyse ${todayISO()}.csv`, toCSV(rijen), 'text/csv;charset=utf-8');
+}
+async function maakBackup() {
+  const l = await opslag.alles(), met = [];
+  for (const x of l) { const p = await opslag.punten(x.id); if (p) met.push({ ...x, bron: isFit(x) ? 'fit' : 'icu', punten: p }); }
+  const { temps: t, grens: gr, groepen: g } = meethaal.meta();
+  downloadFile(`Loopanalyse back-up ${todayISO()}.json.gz`, await backup.maak(met, { temps: t || {}, grens: gr || null, groepen: g || null }), 'application/gzip');
+}
+async function zetTerug(file) {
+  const b = await backup.lees(await file.arrayBuffer()), bewaard = await opslag.alles();
+  const p = backup.plan(b.lopen, bewaard, (id) => { const a = store.get(id); return !!a && teltMee(a); });
+  await opslag.bewaarAlles(p.terug.map(({ actId, ...fit }) => ({ fit: { ...fit, controle: meet(fit.punten, fit.pauzes) }, actId, weg: bewaard.filter((x) => x.actId === actId && x.id !== fit.id).map((x) => x.id) })));
+  // Wat je op dit toestel zelf hebt ingevuld gaat voor.
+  const m = meethaal.meta(), i = b.instellingen, nieuw = { temps: { ...i.temps, ...(m.temps || {}) } };
+  if (!m.grens && i.grens) nieuw.grens = i.grens;
+  if (!m.groepen && i.groepen) nieuw.groepen = i.groepen;
+  meethaal.zetMeta(nieuw); opslag.houVast();
+  return `${keer(p.terug.length, 'loop', 'lopen')} teruggezet.${p.al ? ` ${p.al} stonden er al.` : ''}${p.zonder ? ` ${p.zonder} overgeslagen, omdat die loop niet in de app staat.` : ''}`;
+}
+let terugTekst = '';
+const bewaarHtml = (n) => `<section class="card"><h2>Export en back-up</h2>
+    <p>Deze gegevens staan alleen op dit toestel. Met een back-up zet je ze op een ander toestel, ook de temperaturen die je zelf invulde.</p>
+    <div class="stack">${n ? '<button class="btn btn-secondary btn-big" type="button" id="lbCsv">Tabel opslaan (CSV)</button><button class="btn btn-secondary btn-big" type="button" id="lbMaak">Back-up maken</button>' : ''}
+      <label class="btn btn-secondary btn-big filebtn">Back-up terugzetten<input type="file" id="lbTerug"></label></div>
+    <p role="status" class="muted">${esc(terugTekst)}</p></section>`;
+function koppelBewaren(view, alle, opAct, opnieuw) {
+  const csv = $('#lbCsv', view), mk = $('#lbMaak', view);
+  if (csv) csv.addEventListener('click', () => exportCsv(alle, opAct));
+  if (mk) mk.addEventListener('click', async () => {
+    mk.disabled = true; mk.textContent = 'Bezig…';
+    try { await maakBackup(); ui.toast('Back-up gemaakt'); } catch (e) { ui.toast('Back-up maken is niet gelukt'); }
+    mk.disabled = false; mk.textContent = 'Back-up maken';
+  });
+  $('#lbTerug', view).addEventListener('change', async (e) => {
+    const f = e.target.files[0]; e.target.blur();
+    if (!f) return;
+    try { terugTekst = await zetTerug(f); } catch (err) { terugTekst = /back-up/.test(err.message) ? err.message : 'Terugzetten is niet gelukt. Er is niets veranderd.'; }
+    ui.toast(terugTekst); opnieuw();
+  });
+}
+
 /** Kaarten op de trainingspagina. */
 export async function bijTraining(el, a, nogHier) {
   if (!el || !teltMee(a)) return;
-  let x;
-  try { x = (await opslag.alles()).find((y) => y.actId === a.id); if (x) x = await metControle(x); } catch (e) { return; }
+  let x, opAct;
+  try { const l = await opslag.alles(); if (!l.some((y) => y.actId === a.id)) return; for (let i = 0; i < l.length; i++) l[i] = await metControle(l[i]); opAct = new Map(l.map((y) => [y.actId, y])); x = opAct.get(a.id); } catch (e) { return; }
   if (!x || !x.controle || !nogHier() || !el.isConnected) return;
-  el.innerHTML = `${driftHtml(a, x)}<section class="card"><h2>Controle van de meting</h2><p class="muted small">Meetpunten uit ${isFit(x) ? 'je Garmin-bestand' : 'Intervals.icu'}.</p>
+  const op = opvallend(a, x, lopen(), opAct);
+  el.innerHTML = `<section class="card"><h2>Wat valt op</h2><p>${esc(op.zin)}</p><p class="muted small">Zekerheid: ${op.zeker}. Reden: ${esc(op.reden)}.</p></section>
+    ${driftHtml(a, x)}${cadansLoopHtml(a, x)}<section class="card"><h2>Controle van de meting</h2><p class="muted small">Meetpunten uit ${isFit(x) ? 'je Garmin-bestand' : 'Intervals.icu'}.</p>
     <ul class="fitlijst">${bevindingen(a, x).map((b) => `<li><div class="fitkop"><b>${b.kop}</b>${b.code === 'warn' ? '<span class="pill pill-warn">Let op</span>' : ''}</div><p class="muted">${esc(b.tekst)}</p></li>`).join('')}</ul>
     ${isFit(x) ? '<p><button class="btn btn-ghost" type="button" data-los>Garmin-bestand loskoppelen</button></p>' : ''}</section>`;
   tekenLoop(a, x).catch(() => {});
@@ -230,16 +369,19 @@ function haalHtml() {
 export async function render(view, nogHier) {
   const terug = '<a class="link back" href="#/voortgang">← Voortgang</a><h1>Loopanalyse</h1>';
   let bewaard;
-  try { bewaard = await opslag.alles(); for (let i = 0; i < bewaard.length; i++) bewaard[i] = await metControle(bewaard[i]); } catch (e) {
+  try {
+    bewaard = await opslag.alles();
+    if (nogHier() && bewaard.some((x) => !x.controle || x.controle.v !== VERSIE)) view.innerHTML = terug + '<section class="card"><p>Je lopen worden doorgerekend. Dit duurt even…</p></section>';
+    for (let i = 0; i < bewaard.length; i++) bewaard[i] = await metControle(bewaard[i]); } catch (e) {
     if (nogHier()) view.innerHTML = terug + '<section class="card"><p>De opslag op dit toestel is niet te openen. Misschien staat je browser in een privévenster.</p></section>';
     return;
   }
   if (!nogHier()) return;
   const alle = lopen(), opAct = new Map(bewaard.map((x) => [x.actId, x])), met = alle.filter((a) => opAct.has(a.id)), zonder = alle.filter((a) => !opAct.has(a.id));
   const uitFit = met.filter((a) => isFit(opAct.get(a.id))).length;
-  const trend = trendData(alle, opAct);
+  const trend = trendData(alle, opAct), cadans = cadansData(alle, opAct);
   view.innerHTML = `${terug}
-    ${met.length ? trendHtml(trend) : ''}
+    ${met.length ? trendHtml(trend) + cadansHtml(cadans) : ''}
     <section class="card"><h2>Automatisch ophalen</h2><div id="fitHaal" aria-live="polite">${haalHtml()}</div></section>
     <section class="card"><h2>Garmin-bestand inlezen</h2>
       <p>Dit hoeft alleen voor lopen die niet vanzelf binnenkomen. Kies één of meer bestanden uit Garmin Connect. Een zip mag ook. Een bestand gaat voor op Intervals.icu.</p>
@@ -256,9 +398,12 @@ export async function render(view, nogHier) {
     const b = bevindingen(a, opAct.get(a.id)), let_op = b.some((y) => y.code === 'warn');
     return `<li><a class="fitrij" href="#/training/${encodeURIComponent(a.id)}"><span class="fitkop"><b>${esc(loopTekst(a))}</b><span class="pill pill-${let_op ? 'warn' : 'good'}">${let_op ? 'Let op' : 'Goed'}</span></span><small class="muted">${esc(b.map((y) => y.kort).filter(Boolean).join(' · ') || 'niets bijzonders')}</small></a></li>`;
   }).join('')}</ul></details>` : ''}
-      ${zonder.length ? `<details class="table"><summary>Zonder meetpunten (${zonder.length})</summary><ul class="fitlijst">${zonder.map((a) => `<li>${esc(loopTekst(a))}</li>`).join('')}</ul></details>` : ''}</section>`;
-  tekenTrend(trend);
-  const opnieuw = () => ui.rerender();
+      ${zonder.length ? `<details class="table"><summary>Zonder meetpunten (${zonder.length})</summary><ul class="fitlijst">${zonder.map((a) => `<li>${esc(loopTekst(a))}</li>`).join('')}</ul></details>` : ''}</section>
+    ${bewaarHtml(met.length)}`;
+  tekenTrend(trend); tekenCadans(cadans);
+  const opnieuw = () => { const y = window.scrollY; view.dataset.y = y; ui.rerender(); };
+  if (view.dataset.y) { window.scrollTo(0, Number(view.dataset.y)); delete view.dataset.y; }
+  koppelCadans(view, opnieuw); koppelBewaren(view, alle, opAct, opnieuw);
   const gr = $('#drGrens', view);
   if (gr) gr.addEventListener('change', () => { meethaal.zetMeta({ grens: Number(gr.value) }); gr.blur(); opnieuw(); });
   const mislukt = (e) => ui.toast('Opslaan is niet gelukt' + (e && e.name === 'QuotaExceededError' ? ': de opslag is vol' : ''));

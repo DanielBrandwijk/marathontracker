@@ -1,6 +1,6 @@
 // Controleert de meetpunten van een loop: ontbrekende hartslag, korte uitschieters, stops en de afstand op de loopband.
 // Er wordt niets ingevuld of verbeterd: wat niet klopt telt niet mee en wordt gemeld.
-export const VERSIE = 2;
+export const VERSIE = 3;
 const GAT = 10;       // zoveel seconden zonder meetpunt = de opname stond stil
 const STILSTAAN = 10; // zo lang (bijna) geen snelheid = een stop
 const TRAAG = 0.5;    // meter per seconde

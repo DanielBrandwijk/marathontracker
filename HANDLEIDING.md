@@ -124,6 +124,9 @@ Je vindt dit onder *Voortgang*. De app haalt de meetpunten van je lopen vanzelf 
 - Bij elke loop zie je een controle: ontbrekende hartslag, korte uitschieters, stops en de afstand op de loopband. Wat niet klopt telt niet mee. Er wordt niets ingevuld.
 - **Hartslagdrift** vergelijkt de eerste en de tweede helft van rustige lopen vanaf 60 minuten. De eerste 10 minuten en stops tellen niet mee. Lopen met een sterk wisselend of te snel tempo vallen af, met uitleg. Wat rustig is, stel je zelf in.
 - De temperatuur kun je bij een loop zelf invullen, als mogelijke verklaring.
+- **Cadans en staplengte** vergelijkt per maand alleen stukken van 2 minuten met bijna hetzelfde tempo. De drie tempogroepen pas je zelf aan. Er is geen ideale cadans.
+- Bij elke loop staat één zin met wat opvalt en hoe zeker dat is.
+- Onder *Export en back-up* sla je een tabel op of maak je een back-up. Die zet je op een ander toestel terug.
 
 **Voortgang**
 - Grafieken van je kilometers per week, je langste loop per week en je tempo-ontwikkeling.

@@ -112,7 +112,7 @@ function toonTraining(view, dag) {
   const code = { gewoon: 'good', geen: 'bad' }[t.week.soort] || 'warn';
   view.innerHTML = `<a class="link back" href="#/kracht">← Krachtoefeningen</a><h1>${t.naam}: ${t.titel.toLowerCase()}</h1>
     <p class="lead">${fmtDate(addDays(start, dag === 'ma' ? 0 : 3))}${geen ? '' : ` · ongeveer ${t.minuten} minuten`}</p>
-    ${knie && !rood && !(check.warning() || {}).mig ? '' : check.warningHtml()}
+    ${knie && !rood ? '' : check.warningHtml()}
     ${rood ? '' : `<section class="card"><span class="pill pill-${code}">${t.week.titel}</span><p>${t.week.tekst}</p>${geen ? '' : `<p class="muted">${t.start}</p>`}</section>`}
     ${knie && !geen ? `<section class="card warncard w-warn"><h2>Rustig aan met je knie</h2><p>Je gaf net kniepijn door. ${dag === 'do' ? 'Daarom doe je de leg press lichter en de muurzit in plaats van de step-down.' : 'Deze training is licht voor je knieën.'} Doet een oefening meer pijn dan 3 op 10, sla hem dan over.</p><details class="table"><summary>Advies voor je knieën</summary>${knieAdvies()}</details></section>` : ''}
     ${geen ? '' : t.delen.map(([naam, lijst]) => `<section class="card"><h2>${naam}</h2><ul class="krlijst">${lijst.map((x) => {

@@ -1,5 +1,5 @@
 // Zorgt dat de app ook zonder internet opent.
-const CACHE = 'marathontracker-v20';
+const CACHE = 'marathontracker-v21';
 // 3D-bestanden van de krachtoefeningen: blijven staan bij een update. Verhoog het nummer (ook in js/kracht.js) als bestaande bestanden veranderen.
 const KRACHT = 'marathontracker-kracht-1';
 const SHARED = 'gedeeld';

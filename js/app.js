@@ -880,7 +880,6 @@ document.addEventListener('click', async (e) => {
     case 'check-nagekeken': if (confirm('Heeft een arts ernaar gekeken, en mag je weer trainen?')) { check.nagekeken(); toast('Opgeslagen'); route(); } break;
     case 'mig-new': migraine.openForm(); break;
     case 'mig-edit': migraine.openForm(id); break;
-    case 'mig-export': migraine.download(owner()); break;
     case 'doel-kies': doel.kies(Number(t.dataset.v)); toast('Doeltijd opgeslagen'); route(); break;
     case 'shoe-new': schoenen.openForm(); break;
     case 'shoe-edit': schoenen.openForm(id); break;

@@ -58,14 +58,6 @@ export function warning(today = todayISO()) {
     const ks = [...new Set(red.flatMap((c) => c.complaints.filter((k) => RED.includes(k))))].map((k) => COMPLAINTS[k].toLowerCase());
     return { level: 'bad', title: 'Eerst laten nakijken', text: `Je gaf op ${fmtDate(red[0].date, { weekday: false })} aan: ${ks.join(' en ')}. Train niet tot een arts ernaar heeft gekeken. Rustig wandelen mag. Heb je nu pijn op de borst, bel dan 112.` };
   }
-  const mig = store.all('migraine').filter((m) => m.date <= today && (daysBetween(m.date, today) <= 1 || (m.duur === 'bezig' && daysBetween(m.date, today) <= 7))).sort((a, b) => b.date.localeCompare(a.date))[0];
-  if (mig) {
-    const dagen = daysBetween(mig.date, today), bezig = mig.duur === 'bezig';
-    const text = bezig && dagen >= 3 ? 'Je aanval duurt al drie dagen of langer. Bel je huisarts, en train niet. Is hij voorbij, werk hem dan bij.'
-      : bezig || !dagen ? 'Train vandaag niet. Rust, drink genoeg en haal de training niet in.'
-        : 'Je had gisteren een aanval. Voel je je weer goed, loop dan alleen kort en rustig.';
-    return { level: 'warn', title: bezig || !dagen ? 'Migraine: neem rust' : 'Rustig aan na je migraine', text, mig: mig.id };
-  }
   const near = recent.filter((c) => daysBetween(c.date, today) <= 3);
   const amb = near.filter((c) => (c.complaints || []).some((k) => AMBER.includes(k)) || (c.feel && c.feel <= 2));
   if (amb.length) {
@@ -76,7 +68,7 @@ export function warning(today = todayISO()) {
 }
 export function warningHtml() {
   const w = warning();
-  return w ? `<section class="card warncard w-${w.level}"><h2>${esc(w.title)}</h2><p>${esc(w.text)}</p>${w.level === 'bad' ? '<button class="btn btn-secondary" type="button" data-act="check-nagekeken">Een arts heeft ernaar gekeken</button>' : w.mig ? `<button class="btn btn-secondary" type="button" data-act="mig-edit" data-id="${esc(w.mig)}">Aanval bijwerken</button>` : ''}</section>` : '';
+  return w ? `<section class="card warncard w-${w.level}"><h2>${esc(w.title)}</h2><p>${esc(w.text)}</p>${w.level === 'bad' ? '<button class="btn btn-secondary" type="button" data-act="check-nagekeken">Een arts heeft ernaar gekeken</button>' : ''}</section>` : '';
 }
 
 export function feelInlineHtml() {

@@ -68,7 +68,8 @@ function comeback(weeks, i, n, base, today) {
   return out;
 }
 
-const decided = (key) => store.get('adjust-' + key);
+// Teruggedraaid is geen keuze: dan komt het voorstel terug, tot je "Laat zo" kiest.
+const decided = (key) => { const r = store.get('adjust-' + key); return r && !r.undone; };
 
 // ---------- testen die niet lukten ----------
 /** Stond er in deze week een test die niet gelukt is? Geeft de test, of null. */

@@ -73,6 +73,18 @@ test('een test in losse delen telt niet; de app stelt een nieuwe dag voor', () =
   const w = week('2026-12-07'), n = p.changes[0].after;
   assert.equal(n.wo + (n.lang ?? w.lang), w.wo + w.lang); // even zwaar als eerst
 });
+test('na terugdraaien komt het voorstel terug, na "Laat zo" niet', () => {
+  const echt = Date, nu = new Date(2026, 11, 8, 12).getTime();
+  globalThis.Date = class extends echt { constructor(...a) { super(...(a.length ? a : [nu])); } static now() { return nu; } };
+  try {
+    begin(inDelen());
+    aan.decide(true); assert.match(week('2026-12-07').woT, /voluit/); assert.equal(aan.proposal(), null);
+    assert.ok(aan.undo()); assert.doesNotMatch(week('2026-12-07').woT, /voluit/);
+    assert.equal(aan.proposal().key, 'test-2026-11-30');
+    aan.decide(true); assert.match(week('2026-12-07').woT, /voluit/); aan.undo();
+    aan.decide(false); assert.equal(aan.proposal(), null);
+  } finally { globalThis.Date = echt; }
+});
 test('met een klacht stelt de app geen test voor', () => {
   begin(inDelen(), c('2026-12-08', 'knie'));
   assert.equal(aan.proposal('2026-12-08'), null);

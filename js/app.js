@@ -21,6 +21,7 @@ import * as doel from './doel.js';
 import * as migraine from './migraine.js';
 import * as loopanalyse from './loopanalyse.js';
 import { zoekTests } from './test.js';
+import { maak as maakSamenvatting, lokaleOuder } from './samenvatting.js';
 import * as kracht from './kracht.js';
 import { dagVan } from './krachttraining.js';
 import { prognose, trainingsZin } from './prognose.js';
@@ -1025,9 +1026,22 @@ function planSync() {
   clearTimeout(woTimer);
   woTimer = setTimeout(() => workouts.autoSync().then((n) => { if (n) toast('Schema op je horloge bijgewerkt'); }).catch(() => { /* volgende keer opnieuw */ }), 6000);
 }
+// In het Docentdashboard: geef een korte samenvatting door voor het overzicht daar.
+const ouder = lokaleOuder();
+let samenTimer = null;
+function naarDashboard() {
+  if (!ouder) return;
+  clearTimeout(samenTimer);
+  samenTimer = setTimeout(() => {
+    const today = todayISO(), all = acts();
+    const inhoud = sync.loggedIn() ? maakSamenvatting(today, all, (d) => todayPlan(d, all)) : { v: 1, inloggen: true };
+    window.top.postMessage({ marathontracker: inhoud }, ouder);
+  }, 800);
+}
 let syncTimer = null;
 store.subscribe((source) => {
   renderSyncBtn(sync.status());
+  naarDashboard();
   if (source !== 'sync') planSync();
   if (source === 'local') { clearTimeout(syncTimer); syncTimer = setTimeout(() => sync.sync(), 1500); }
   if (source === 'remote') { plan.migrate(); safeRerender(); }
@@ -1035,6 +1049,7 @@ store.subscribe((source) => {
 
 route();
 sync.sync();
+naarDashboard();
 // Nieuwe lopen en herstelcijfers ophalen: bij openen en elke keer dat je terugkeert naar de app.
 let haalt = false;
 async function ophalen() {

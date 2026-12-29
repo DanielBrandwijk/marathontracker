@@ -23,6 +23,17 @@ export function kmOf(shoe) {
     .reduce((s, a) => s + (a.distanceKm || 0), 0);
 }
 
+/**
+ * Lopen zonder gekozen schoen horen bij het standaardpaar. Wisselt dat paar, leg ze dan eerst vast,
+ * anders raakt het oude paar zijn kilometers kwijt. tot = alleen lopen vóór deze datum (leeg = alles).
+ */
+export function legVast(oud, tot = '') {
+  const list = shoes();
+  const vast = store.all('act').filter((a) => !a.shoeId && (!tot || a.date < tot) && (shoeOf(a, list) || {}).id === oud.id);
+  if (vast.length) store.putMany(vast.map((a) => ({ ...a, shoeId: oud.id })));
+  return vast.length;
+}
+
 /** Moet je iets met dit paar? Heb je al een nieuwer paar klaarstaan, dan is dat genoeg. */
 function advies(s, list, km = kmOf(s)) {
   if (s.retired || km < WARN_KM) return null;
@@ -74,6 +85,9 @@ export function openForm(id) {
       if (!name) { const p = $('#shoeErr', sh); p.textContent = 'Geef de schoen een naam.'; p.hidden = false; return; }
       const rec = { id: s ? s.id : 'shoe-' + Date.now().toString(36), kind: 'shoe', name, since: E.since.value || '', startKm: Math.max(0, parseNum(E.startKm.value) || 0),
         isDefault: E.isDefault.checked, retired: E.retired ? E.retired.checked : false };
+      const was = defaultShoe();
+      if (was && rec.isDefault && !rec.retired && was.id !== rec.id) legVast(was, rec.since);
+      else if (was && was.id === rec.id && (!rec.isDefault || rec.retired)) legVast(was);
       if (rec.isDefault) shoes().filter((x) => x.isDefault && x.id !== rec.id).forEach((x) => store.put({ ...x, isDefault: false }));
       store.put(rec);
       ui.closeSheet(); ui.toast('Schoen opgeslagen'); ui.rerender();
@@ -86,13 +100,46 @@ export function openForm(id) {
   });
 }
 
+/** Afgedankte paren die je toen nog droeg, blijven te kiezen voor oudere lopen. */
+function opties(a) {
+  const d = shoeOf({ ...a, shoeId: null });
+  return `<option value="">${d ? 'Standaard (' + esc(d.name) + ')' : 'Nog niet gekozen'}</option>
+    ${shoes().map((s) => `<option value="${esc(s.id)}" ${a.shoeId === s.id ? 'selected' : ''}>${esc(s.name)}${s.retired ? ' (afgedankt)' : ''}</option>`).join('')}`;
+}
 // Keuzelijst voor het trainingsformulier.
 export function selectHtml(a) {
-  const list = shoes().filter((s) => !s.retired || s.id === a.shoeId);
-  if (!list.length) return '';
-  const d = defaultShoe();
-  return `<label class="field f-shoe"><span>Schoen</span><select name="shoeId">
-    <option value="">${d ? 'Standaard (' + esc(d.name) + ')' : 'Geen'}</option>
-    ${list.map((s) => `<option value="${esc(s.id)}" ${a.shoeId === s.id ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}</select></label>`;
+  return shoes().length ? `<label class="field f-shoe"><span>Schoen</span><select name="shoeId">${opties(a)}</select></label>` : '';
+}
+
+/** Op de pagina van een loop: kiezen slaat meteen op. */
+export function kiesHtml(a) {
+  if (a.category !== 'run') return '';
+  return `<section class="card">${shoes().length ? `<label class="field schoenkeuze"><span>Schoen</span><select data-schoen="${esc(a.id)}">${opties(a)}</select></label>`
+    : '<h2>Schoen</h2><p class="muted">Voeg je loopschoenen toe, dan kun je hier kiezen.</p><button class="btn btn-secondary" type="button" data-act="shoe-new">Schoen toevoegen</button>'}</section>`;
+}
+export function kies(actId, shoeId) {
+  const a = store.get(actId);
+  if (!a || (shoeId && !store.get(shoeId))) return;
+  store.put({ ...a, shoeId: shoeId || null });
+  const s = shoeOf(store.get(actId));
+  ui.toast(s ? `${s.name}: nu ${fmtKm(kmOf(s), 0)} km` : 'Schoen weggehaald');
+}
+
+/** Op de pagina Schoenen: per loop een keuzelijst, handig om eerdere lopen na te lopen. */
+const STAP = 15;
+let aantal = STAP;
+export const meer = () => { aantal += STAP; };
+export function lopenHtml() {
+  if (!shoes().length) return '';
+  const lopen = store.all('act').filter((a) => a.category === 'run').sort((a, b) => (b.date + (b.time || '')).localeCompare(a.date + (a.time || '')));
+  if (!lopen.length) return '';
+  return `<section class="card"><h2>Schoen per training</h2>
+    ${lopen.slice(0, aantal).map((a) => `<label class="field schoenrij"><span>${esc(fmtDate(a.date))} · ${esc(a.type)} · ${fmtKm(a.distanceKm || 0)} km</span><select data-schoen="${esc(a.id)}">${opties(a)}</select></label>`).join('')}
+    ${lopen.length > aantal ? '<button class="btn btn-ghost" type="button" data-act="shoe-meer">Toon oudere trainingen</button>' : ''}</section>`;
+}
+/** Naam voor in de lijst met trainingen; bij één paar zegt dat niets. */
+export function naamVan(a, list = shoes()) {
+  const s = list.length > 1 && shoeOf(a, list);
+  return s ? s.name : '';
 }
 export const fmtSince = (s) => (s.since ? fmtDate(s.since, { year: true }) : '');

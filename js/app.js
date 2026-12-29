@@ -26,6 +26,7 @@ import * as kracht from './kracht.js';
 import { dagVan } from './krachttraining.js';
 import { prognose, trainingsZin } from './prognose.js';
 import * as uitleg from './uitleg.js';
+import * as groot from './groot.js';
 import { delen } from './vergelijk.js';
 import * as backup from './loopbackup.js';
 import { parseGarmin, buildImport, TYPES } from './garmin.js';
@@ -118,9 +119,9 @@ $('#sheetWrap').addEventListener('click', (e) => {
 
 // ---------- router ----------
 let current = '', getoond = null, vers = true; // vers: je komt net op deze pagina (geen verversing); getoond: het adres dat nu op het scherm staat
-const NAAM = { '': 'Overzicht', trainingen: 'Trainingen', schema: 'Schema', voortgang: 'Voortgang', lichaam: 'Lichaam', meer: 'Meer', training: 'Training', routes: 'Routes', wedstrijd: 'Wedstrijdplan', kracht: 'Kracht', migraine: 'Migraine', loopanalyse: 'Loopanalyse', schoenen: 'Schoenen' };
+const NAAM = { '': 'Overzicht', trainingen: 'Trainingen', schema: 'Schema', voortgang: 'Voortgang', lichaam: 'Lichaam', meer: 'Meer', training: 'Training', routes: 'Routes', wedstrijd: 'Wedstrijdplan', kracht: 'Kracht', migraine: 'Migraine', loopanalyse: 'Loopanalyse', schoenen: 'Schoenen', groot: 'Groot overzicht' };
 const naamVan = (hash) => hash.replace(/^#\/?/, '').split('/')[0];
-const routes = { '': renderHome, trainingen: renderActs, schema: renderSchema, voortgang: renderProgress, lichaam: renderBody, training: (id) => { const v = location.hash; detail.render(view, decodeURIComponent(id || ''), () => location.hash === v); }, routes: () => { const v = location.hash; routekaart.render(view, plan.PLAN_START, () => location.hash === v && !!document.getElementById('rtKaart')); }, wedstrijd: (sub) => wedstrijd.render(view, sub), kracht: (sub) => kracht.render(view, sub), migraine: () => migraine.render(view), loopanalyse: () => loopanalyse.render(view, () => current === 'loopanalyse'), schoenen: () => { view.innerHTML = '<a class="link back" href="#/trainingen">← Trainingen</a><h1>Schoenen</h1>' + schoenen.cardHtml(); }, bereikt: () => { location.replace('#/voortgang'); }, meer: renderMore };
+const routes = { '': renderHome, groot: () => groot.render(view, () => current === 'groot'), trainingen: renderActs, schema: renderSchema, voortgang: renderProgress, lichaam: renderBody, training: (id) => { const v = location.hash; detail.render(view, decodeURIComponent(id || ''), () => location.hash === v); }, routes: () => { const v = location.hash; routekaart.render(view, plan.PLAN_START, () => location.hash === v && !!document.getElementById('rtKaart')); }, wedstrijd: (sub) => wedstrijd.render(view, sub), kracht: (sub) => kracht.render(view, sub), migraine: () => migraine.render(view), loopanalyse: () => loopanalyse.render(view, () => current === 'loopanalyse'), schoenen: () => { view.innerHTML = '<a class="link back" href="#/trainingen">← Trainingen</a><h1>Schoenen</h1>' + schoenen.cardHtml() + schoenen.lopenHtml(); }, bereikt: () => { location.replace('#/voortgang'); }, meer: renderMore };
 function renderBody(sub) { body.render(view, sub); }
 function route() {
   const [name, sub] = location.hash.replace(/^#\/?/, '').split('/');
@@ -130,10 +131,11 @@ function route() {
   if (nieuw && !history.state) history.replaceState({ van: getoond }, '');
   getoond = location.hash; vers = nieuw;
   current = routes[name] ? name : '';
+  document.body.dataset.pagina = current || 'overzicht'; // voor de indeling op een breed scherm
   (routes[current])(sub);
   terugKnop();
   document.querySelectorAll('.tabbar a').forEach((a) => {
-    const on = a.dataset.tab === ({ training: 'trainingen', routes: 'trainingen', kracht: 'trainingen', schoenen: 'trainingen', wedstrijd: 'schema', migraine: 'lichaam', loopanalyse: 'voortgang' }[current] || current);
+    const on = a.dataset.tab === ({ training: 'trainingen', routes: 'trainingen', kracht: 'trainingen', schoenen: 'trainingen', wedstrijd: 'schema', migraine: 'lichaam', loopanalyse: 'voortgang', groot: 'voortgang' }[current] || current);
     a.classList.toggle('active', on);
     if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
   });
@@ -262,7 +264,7 @@ function predCardHtml(all, today) {
 function renderHome() {
   const today = todayISO(), all = acts(), weeks = plan.weeks();
   const cur = weeks.find((w) => today >= w.start && today <= plan.weekEnd(w));
-  let html = countStrip(today, all);
+  let html = countStrip(today, all) + '<a class="btn btn-secondary alleen-breed" href="#/groot">Groot overzicht</a>';
   html += check.warningHtml();
   html += doel.cardHtml(today);
   html += aanpassen.cardHtml(today) || aanpassen.undoHtml();
@@ -282,7 +284,7 @@ function renderHome() {
 // ---------- Trainingen ----------
 function actList(list) {
   if (!list.length) return '<p class="empty">Nog geen trainingen.</p>';
-  const alle = acts();
+  const alle = acts(), paren = schoenen.shoes();
   // Losse stukken van één training krijgen "deel 1 van 3".
   const deel = (a) => { const d = a.category === 'run' ? delen(a, alle) : []; return d.length > 1 ? `deel ${d.findIndex((x) => x.id === a.id) + 1} van ${d.length}` : ''; };
   return `<ul class="acts">${list.map((a) => {
@@ -290,7 +292,7 @@ function actList(list) {
     const num = a.distanceKm
       ? `<strong>${fmtKm(a.distanceKm, 2)} km</strong><small>${fmtDur(a.durationSec)}${pace ? ' · ' + pace : ''}</small>`
       : `<strong>${a.durationSec ? Math.round(a.durationSec / 60) + ' min' : '–'}</strong><small>${a.avgHr ? 'hartslag ' + Math.round(a.avgHr) : ''}</small>`;
-    const sub = [fmtDate(a.date) + (a.time ? ' ' + a.time : ''), a.indoor ? 'loopband' : '', deel(a), a.category === 'run' && a.avgHr && check.hrOk(a) == null ? '♥ ' + Math.round(a.avgHr) : '']
+    const sub = [fmtDate(a.date) + (a.time ? ' ' + a.time : ''), a.indoor ? 'loopband' : '', deel(a), schoenen.naamVan(a, paren), a.category === 'run' && a.avgHr && check.hrOk(a) == null ? '♥ ' + Math.round(a.avgHr) : '']
       .filter(Boolean).join(' · ');
     return `<li><button class="act" data-act="edit-act" data-id="${esc(a.id)}">
       <span class="act-ico cat-${a.category}" aria-hidden="true">${ICON[a.category] || ICON.other}</span>
@@ -593,7 +595,7 @@ function renderProgress(sub) {
       <div class="tile"><div class="v">${pace4 ? fmtPace(pace4) : '–'}</div><div class="l">Tempo rustige lopen, per km (laatste 4 weken)</div></div>
       <div class="tile"><div class="v">${es.n ? `${es.ok} van ${es.n}` : '–'}</div><div class="l">Rustige lopen echt rustig (laatste 4 weken)</div></div>
     </div>
-    ${loopanalyse.linkHtml()}
+    ${groot.linkHtml()}${loopanalyse.linkHtml()}
     <section class="card"><h2>Kilometers per week</h2>
       <div class="chart-legend"><span><i class="sw sw-done"></i>Gedaan</span><span><i class="sw sw-plan"></i>Gepland</span></div>
       <div class="chart" id="chKm"></div>${tableKm(series)}</section>
@@ -628,7 +630,7 @@ function renderProgress(sub) {
     });
     const pItems = series.filter((x) => x.past);
     $('#chPace').innerHTML = charts.paceLine({
-      width: w, slot: 30, label: 'Tempo per week', goal: goalSec() / MARA, fmtY: fmtPace,
+      width: $('#chPace').clientWidth, slot: 30, label: 'Tempo per week', goal: goalSec() / MARA, fmtY: fmtPace,
       items: pItems.map((x) => ({
         label: lbl(x), value: x.pace, current: x.current,
         tip: `${x.name} · ${weekRange(x.w.start)}\nTempo: ${x.pace ? fmtPace(x.pace) + '/km' : 'geen rustige lopen'}`
@@ -636,7 +638,7 @@ function renderProgress(sub) {
     });
     const pc = $('#chPred');
     if (pc) pc.innerHTML = charts.line({
-      width: w, slot: 44, height: 200, label: 'Prognose per loop', goal: goalSec() / 60,
+      width: pc.clientWidth, slot: 44, height: 200, label: 'Prognose per loop', goal: goalSec() / 60,
       fmtY: (v) => fmtDur(Math.round(v) * 60).replace(/:00$/, ''),
       items: pg.list.map((x) => ({
         label: shortDate(x.a.date), value: x.t / 60,
@@ -701,6 +703,11 @@ function themaCardHtml() {
     <div class="seg seg-thema" role="radiogroup" aria-label="Kleurenschema">${opt('auto', 'Automatisch', 'zoals je telefoon')}${opt('licht', 'Licht', 'Atletiekbaan')}${opt('donker', 'Donker', 'Nachtloop')}</div></section>`;
 }
 view.addEventListener('change', (e) => {
+  if (!e.target.dataset.schoen) return;
+  schoenen.kies(e.target.dataset.schoen, e.target.value);
+  if (current === 'schoenen') { e.target.blur(); safeRerender(); }
+});
+view.addEventListener('change', (e) => {
   if (e.target.name !== 'thema') return;
   try { localStorage.setItem(THEMA_KEY, e.target.value); } catch (er) { /* */ }
   applyThema();
@@ -717,7 +724,7 @@ function syncSection() {
     return `<p>Synchronisatie is nog niet ingesteld. Tot die tijd blijft alles op dit apparaat bewaard.</p>
       <p class="muted">Volg stap 2 van de handleiding (Supabase) om ook op je computer te kunnen kijken.</p>`;
   }
-  if (!sync.loggedIn() && 'dashboard' in document.documentElement.dataset) {
+  if (!sync.loggedIn() && ('dashboard' in document.documentElement.dataset || /^(localhost|127\.0\.0\.1)$/.test(location.hostname))) {
     return `<p>Log hier één keer in met een link uit je e-mail. <strong>Klik niet op die link, maar kopieer hem.</strong> Klik je erop, dan log je in je browser in en niet hier.</p>
       <form id="loginForm" novalidate><label class="field"><span>E-mailadres</span><input type="email" name="email" autocomplete="email" required value="${esc(pendingEmail)}"></label>
       <button class="btn ${pendingEmail ? 'btn-ghost' : 'btn-primary btn-big'}" type="submit">Stuur inloglink</button></form>
@@ -936,6 +943,7 @@ document.addEventListener('click', async (e) => {
     case 'mig-new': { const d = t.closest('#checkForm'); migraine.openForm(null, d ? d.elements.date.value : ''); break; }
     case 'mig-edit': migraine.openForm(id); break;
     case 'doel-kies': doel.kies(Number(t.dataset.v)); toast('Doeltijd opgeslagen'); route(); break;
+    case 'shoe-meer': schoenen.meer(); safeRerender(); break;
     case 'shoe-new': schoenen.openForm(); break;
     case 'shoe-edit': schoenen.openForm(id); break;
     case 'fit-edit': fitness.openForm(); break;

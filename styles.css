@@ -657,3 +657,85 @@ a.chip[aria-current=page] { background: var(--brand-btn); border-color: var(--br
 .coachstats .link { align-self: center; }
 .meerweken { margin-bottom: 88px; }
 .vouw, #voorspelling, .week { scroll-margin-top: 72px; }
+/* Schoen per training */
+.schoenkeuze { margin: 0; }
+.schoenrij { margin: 0; padding: 12px 0; border-top: 1px solid var(--line); }
+
+/* Groot overzicht */
+.alleen-breed { display: none; }
+.g-rooster { display: grid; gap: 14px; grid-template-columns: minmax(0, 1fr); }
+.g-rooster .card { margin: 0; }
+@media (min-width: 1000px) {
+  .g-rooster { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .g-heel { grid-column: 1 / -1; }
+  .g-tegels { grid-template-columns: repeat(5, 1fr); }
+}
+.g-schuif { overflow-x: auto; }
+.g-raak { fill: var(--ink); fill-opacity: 0; cursor: pointer; }
+.g-staaf { fill: var(--done); pointer-events: none; }
+.g-stip { fill: var(--plan-strong); fill-opacity: .55; stroke: var(--surface); stroke-width: 1.5; }
+.g-stip.nieuw { fill: var(--done); fill-opacity: 1; }
+.g-ctl, .g-atl { fill: none; stroke-width: 2; stroke-linejoin: round; pointer-events: none; }
+.g-ctl { stroke: var(--done); } .g-atl { stroke: var(--accent); stroke-dasharray: 5 4; }
+.chart-svg .g-naam { fill: var(--ink-2); font-weight: 600; }
+.g-dag { fill: var(--surface-2); cursor: pointer; }
+.g-dag.s1 { fill: color-mix(in srgb, var(--done) 30%, var(--surface)); } .g-dag.s2 { fill: color-mix(in srgb, var(--done) 52%, var(--surface)); }
+.g-dag.s3 { fill: color-mix(in srgb, var(--done) 76%, var(--surface)); } .g-dag.s4 { fill: var(--done); }
+.g-vak { margin: 0 1px; }
+.g-vak.s1 { background: color-mix(in srgb, var(--done) 30%, var(--surface)); } .g-vak.s2 { background: color-mix(in srgb, var(--done) 52%, var(--surface)); }
+.g-vak.s3 { background: color-mix(in srgb, var(--done) 76%, var(--surface)); } .g-vak.s4 { background: var(--done); }
+.g-gym { fill: var(--ink-2); pointer-events: none; } .g-gym.licht { fill: var(--surface); }
+.g-schaal { margin: 10px 0 0; }
+.g-punt { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-2); vertical-align: 1px; }
+.g-rond { border-radius: 50%; background: var(--plan-strong); opacity: .6; } .g-rond.nieuw { background: var(--done); opacity: 1; }
+.g-doel { height: 0; border-top: 2px solid var(--plan-strong); border-radius: 0; vertical-align: 4px; }
+.kiest g[data-wk]:not(.aan) .g-staaf, .kiest g[data-wk]:not(.aan) .g-dag, .kiest g[data-wk]:not(.aan) .g-gym, .kiest a[data-wk]:not(.aan) .g-stip { opacity: .25; }
+.kiest a.aan .g-stip { stroke: var(--ink); stroke-width: 2; }
+.kiest g.aan > .g-raak { fill-opacity: .07; }
+.g-blader { display: flex; gap: 8px; } .g-blader .btn { width: 48px; }
+.g-open { color: var(--brand-text); font-weight: 600; }
+
+/* ---------- Laptop: menu bovenin en kaarten naast elkaar. De telefoon houdt zijn eigen indeling. ---------- */
+@media (min-width: 1000px) {
+  body { font-size: 16px; padding-bottom: 24px; }
+  h1 { font-size: 24px; }
+  main { max-width: 1320px; padding: 18px 24px; }
+  [data-pagina="groot"] main { max-width: 1560px; }
+  .topbar { height: 60px; padding: 0 24px; }
+  .tabbar {
+    top: 0; bottom: auto; left: 50%; right: auto; transform: translateX(-50%); z-index: 21;
+    display: flex; gap: 4px; height: 60px; align-items: center; background: none; border: 0; padding: 0;
+  }
+  .tabbar a { flex-direction: row; gap: 7px; min-height: 40px; padding: 0 12px; border-radius: 10px; font-size: 15px; color: #fff; opacity: .85; }
+  .tabbar svg { width: 18px; height: 18px; }
+  .tabbar a:hover { background: rgba(255, 255, 255, .1); opacity: 1; }
+  .tabbar a.active { background: rgba(255, 255, 255, .2); color: #fff; opacity: 1; }
+  .btn { min-height: 44px; border-radius: 12px; }
+  .btn-big { min-height: 48px; font-size: 16px; }
+  .btn-small { min-height: 38px; }
+  .fab { bottom: 24px; right: 24px; }
+  .toast { bottom: 28px; }
+  .vouw, #voorspelling, .week { scroll-margin-top: 76px; }
+  .alleen-breed { display: flex; width: max-content; margin: 0 0 14px auto; }
+  .tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+  .g-tegels { grid-template-columns: repeat(5, 1fr); }
+
+  /* Kaarten in twee kolommen, van boven naar beneden */
+  :is([data-pagina="overzicht"], [data-pagina="training"], [data-pagina="lichaam"], [data-pagina="wedstrijd"], [data-pagina="loopanalyse"], [data-pagina="migraine"], [data-pagina="schoenen"]) main { columns: 2; column-gap: 16px; }
+  main > h1, main > .back, main > .countstrip, main > .alleen-breed, main > .back + h1 + .muted, main > .tiles { column-span: all; }
+  .card, .tile, .hint, .warnbox { break-inside: avoid; }
+
+  /* Kaarten in rijen: van links naar rechts lezen */
+  :is([data-pagina="trainingen"], [data-pagina="schema"], [data-pagina="voortgang"], [data-pagina="meer"]) main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-items: start; }
+  :is([data-pagina="trainingen"], [data-pagina="schema"], [data-pagina="voortgang"], [data-pagina="meer"]) main > :not(.card, .week) { grid-column: 1 / -1; }
+  [data-pagina="schema"] main > :is(.card:not(.week), .st-now), [data-pagina="voortgang"] main > :is(.motiv-hero, .card:has(.nudges), #voorspelling, .card:has(#chPace)) { grid-column: 1 / -1; }
+  [data-pagina="schema"] .st-now > .week-detail { columns: 2; column-gap: 32px; }
+  .week-detail :is(.days, .acts, li, h3) { break-inside: avoid; } .week-detail h3 { break-after: avoid; }
+  [data-vouw="oudeweken"] .vouw-in { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-items: start; }
+  [data-pagina="meer"] main > .card:has(#setForm) { grid-row: span 2; }
+  #krLijst, main:has(> .krspeler) { columns: 2; column-gap: 16px; }
+  .krspeler { break-after: column; } main:has(> .krspeler) > .lead { column-span: all; }
+  .rtkaart:not(.klein) { height: 68vh; }
+  .schoenrij { display: grid; grid-template-columns: 1fr minmax(0, 230px); gap: 12px; align-items: center; padding: 8px 0; }
+}
+@media (min-width: 1000px) and (max-width: 1150px) { .tabbar svg { display: none; } }

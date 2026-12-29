@@ -120,6 +120,15 @@ Open een loop van 15 km of meer en vul in wat je nam en hoe je maag reageerde. V
 **Wedstrijdplan**
 Tik op het aantal dagen tot de marathon, of op *Wedstrijdplan* bij Schema. Je vindt er tussentijden, gels, een plan voor als het tegenzit en een polsbandje om te printen.
 
+**Schoenen**
+Zet je paren bij *Trainingen → Schoenen*. Lopen tellen vanzelf mee bij je standaardpaar. Liep je op een ander paar? Kies dat op de pagina van de loop, of bij *Schoenen* onder **Schoen per training**; dat wordt meteen bewaard. Kies je een nieuw standaardpaar, dan houden je eerdere lopen hun oude paar.
+
+**Op je laptop**
+Op een breed scherm staat het menu bovenin en staan de kaarten naast elkaar. Op je telefoon blijft het menu onderin. Dat gaat vanzelf.
+
+**Groot overzicht (voor je computer)**
+Je vindt het onder *Voortgang*, en op een breed scherm ook op *Overzicht*. Je ziet je weken, al je lopen als stippen, een trainingskalender en je conditie naast elkaar. Wijs een week aan en hij licht overal op. Klik om hem vast te zetten; onderaan staan dan de trainingen van die week.
+
 **Voortgang**
 - Bovenaan je kilometers en je voorspelde marathontijd.
 - Grafieken van je kilometers per week, je langste loop per week en je tempo. Tik op een staaf of punt voor de getallen.

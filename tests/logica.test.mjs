@@ -173,6 +173,19 @@ test('een loop op woensdag is alleen een interval als het schema dat zegt', () =
   assert.equal(runType('2026-12-09', 11), 'Rustige duurloop'); assert.equal(runType('2026-12-09', 20), 'Lange duurloop');
 });
 
+test('schoenen: kiezen per loop, en oude kilometers blijven bij het oude paar', () => {
+  const oud = { id: 's1', kind: 'shoe', name: 'Oud', since: '2026-10-01', isDefault: true }, nieuw = { id: 's2', kind: 'shoe', name: 'Nieuw', since: '2026-12-10', isDefault: true };
+  schoenen.init({ toast() {} });
+  const l = [loop('2026-12-05', 10), loop('2026-12-12', 8), loop('2026-09-01', 5)];
+  begin(oud, l);
+  assert.equal(schoenen.legVast(schoenen.defaultShoe(), nieuw.since), 1);
+  store.putMany([{ ...oud, isDefault: false }, nieuw]);
+  assert.equal(schoenen.kmOf(store.get('s1')), 10); assert.equal(schoenen.kmOf(store.get('s2')), 8);
+  schoenen.kies(l[1].id, 's1'); assert.equal(schoenen.kmOf(store.get('s1')), 18); assert.equal(schoenen.naamVan(store.get(l[1].id)), 'Oud');
+  schoenen.kies(l[1].id, ''); assert.equal(schoenen.kmOf(store.get('s2')), 8);
+  assert.match(schoenen.kiesHtml(store.get(l[2].id)), /Nog niet gekozen/); assert.equal(schoenen.kiesHtml({ category: 'gym' }), '');
+  assert.equal((schoenen.lopenHtml().match(/data-schoen/g) || []).length, 3);
+});
 test('schoenen: geen advies voor een nieuw paar als dat er al is', () => {
   const oud = { id: 's1', kind: 'shoe', name: 'Oud', startKm: 700 }, nieuw = { id: 's2', kind: 'shoe', name: 'Nieuw', startKm: 20, isDefault: true };
   begin(oud); assert.match(schoenen.cardHtml(), /inlopen/); assert.match(schoenen.meldingHtml(), /Oud/);

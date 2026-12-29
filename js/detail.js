@@ -10,6 +10,7 @@ import * as vergelijk from './vergelijk.js';
 import * as voeding from './voeding.js';
 import * as routekaart from './routes.js';
 import * as loopanalyse from './loopanalyse.js';
+import * as schoenen from './schoenen.js';
 
 const cache = new Map();
 const zones = (g = easyHr()) => [
@@ -120,6 +121,7 @@ export function shellHtml(a) {
     </div>
     ${a.note ? `<p class="hint">${esc(a.note)}</p>` : ''}
     ${dagHtml(a.date)}
+    ${schoenen.kiesHtml(a)}
     <div id="detailOpval"></div>
     <div id="detailCmp">${isIcu(a) ? '' : vergelijk.cardHtml(a)}</div>
     <div id="detailBody">${isIcu(a) ? '<section class="card"><p class="muted">Grafieken laden…</p></section>' : ''}</div>

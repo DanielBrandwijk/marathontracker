@@ -117,6 +117,47 @@
   color-scheme: dark;
 }
 
+/* Binnen het Docentdashboard: dezelfde groene kleuren. Los geopend verandert er niets. */
+:root[data-dashboard]:not([data-theme="donker"]) {
+  --bg: #f5f7f6;
+  --surface: #ffffff;
+  --surface-2: #eef2f0;
+  --ink: #2c2c2a;
+  --ink-2: #474a47;
+  --ink-3: #5f6660;
+  --line: #dfe3e0;
+  --line-strong: #b9c0bc;
+  --brand: #085041;
+  --brand-btn: #085041;
+  --brand-text: #085041;
+  --on-brand: #ffffff;
+  --accent: #0f6e56;
+  --on-accent: #ffffff;
+  --focus: #378add;
+  --done: #1d9e75;
+  --plan: #dbe5e0;
+  --plan-strong: #5f6660;
+  --good: #2f6b45;
+  --good-bg: #dcebdc;
+  --warn: #8f520a;
+  --warn-bg: #f7e6c8;
+  --bad: #a8271c;
+  --bad-bg: #f8e0da;
+  --info: #2d5c8a;
+  --info-bg: #e0e9f2;
+  --neutral-bg: #e8eeeb;
+  --hero-1: #085041;
+  --hero-2: #0f6e56;
+  --hero-ink: #ffffff;
+  --hero-more: #d9efe7;
+  --strip-num: #ffffff;
+  --bar-ink: #ffffff;
+  --scrim: rgba(4, 44, 36, .55);
+  --radius: 16px;
+  --shadow: 0 1px 2px rgba(4, 44, 36, .06);
+  color-scheme: light;
+}
+
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {

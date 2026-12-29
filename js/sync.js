@@ -1,5 +1,6 @@
 // Synchronisatie met Supabase (inloggen met e-mailcode, gegevens heen en weer).
 import * as store from './store.js';
+import { leesInloglink } from './inloglink.js';
 
 const cfg = window.MT_CONFIG || {};
 const base = String(cfg.supabaseUrl || '').trim().replace(/\/+$/, '');
@@ -91,6 +92,19 @@ export async function sendCode(addr) {
 }
 export async function verifyCode(addr, code) {
   const j = await call('/auth/v1/verify', { method: 'POST', body: { type: 'email', email: addr, token: String(code).replace(/\s/g, '') } });
+  setSession(j);
+  return sync();
+}
+
+/** Inloggen met een geplakte link; nodig in het Docentdashboard, want een aangeklikte link opent daarbuiten. */
+export async function verifyLink(tekst) {
+  const body = leesInloglink(tekst, base);
+  if (!body) throw new Error('Dit is geen inloglink van de Marathontracker. Kopieer de link achter Sign in in de mail.');
+  let j;
+  try { j = await call('/auth/v1/verify', { method: 'POST', body }); } catch (e) {
+    if (e.status === 403) e.message = 'Deze link is al gebruikt of verlopen. Vraag een nieuwe aan en klik er niet op.';
+    throw e;
+  }
   setSession(j);
   return sync();
 }

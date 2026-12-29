@@ -716,6 +716,15 @@ function syncSection() {
     return `<p>Synchronisatie is nog niet ingesteld. Tot die tijd blijft alles op dit apparaat bewaard.</p>
       <p class="muted">Volg stap 2 van de handleiding (Supabase) om ook op je computer te kunnen kijken.</p>`;
   }
+  if (!sync.loggedIn() && 'dashboard' in document.documentElement.dataset) {
+    return `<p>Log hier één keer in met een link uit je e-mail. <strong>Klik niet op die link, maar kopieer hem.</strong> Klik je erop, dan log je in je browser in en niet hier.</p>
+      <form id="loginForm" novalidate><label class="field"><span>E-mailadres</span><input type="email" name="email" autocomplete="email" required value="${esc(pendingEmail)}"></label>
+      <button class="btn ${pendingEmail ? 'btn-ghost' : 'btn-primary btn-big'}" type="submit">Stuur inloglink</button></form>
+      ${pendingEmail ? `<p style="margin-top:16px">Open de nieuwste mail. Klik met de <strong>rechtermuisknop</strong> op <strong>Sign in</strong>, kies <strong>Link kopiëren</strong> en plak hem hieronder.</p>
+      <form id="linkForm" novalidate><label class="field"><span>Gekopieerde link</span><input name="link" autocomplete="off" spellcheck="false" required></label>
+      <button class="btn btn-primary btn-big" type="submit">Inloggen</button></form>` : ''}
+      <p class="form-error" id="loginErr" hidden></p>`;
+  }
   if (!sync.loggedIn()) {
     return `<p>Log één keer in op elk apparaat. Je krijgt een e-mail met een inloglink.</p>
       <form id="loginForm" novalidate><label class="field"><span>E-mailadres</span><input type="email" name="email" autocomplete="email" required value="${esc(pendingEmail)}"></label>
@@ -802,6 +811,13 @@ function renderMore(sub) {
       try { localStorage.setItem('marathontracker.loginEmail', em); } catch (x) { /* */ }
       toast('E-mail verstuurd'); renderMore();
     } catch (err) { errEl.textContent = 'Versturen lukte niet: ' + err.message; errEl.hidden = false; btn.disabled = false; btn.textContent = 'Stuur inloglink'; }
+  });
+  const kf = $('#linkForm');
+  if (kf) kf.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const btn = kf.querySelector('button'); btn.disabled = true; btn.textContent = 'Bezig…';
+    try { await sync.verifyLink(kf.elements.link.value); toast('Ingelogd'); renderMore(); }
+    catch (err) { const el = $('#loginErr'); el.textContent = 'Inloggen lukte niet: ' + err.message; el.hidden = false; btn.disabled = false; btn.textContent = 'Inloggen'; }
   });
   const cf = $('#codeForm');
   if (cf) cf.addEventListener('submit', async (e) => {

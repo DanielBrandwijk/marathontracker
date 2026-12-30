@@ -1068,6 +1068,7 @@ async function ophalen() {
     if (await coach.refresh().catch(() => false) && current === '') safeRerender();
     if (await zoekTests().catch(() => 0)) safeRerender();
     await loopanalyse.ophalen();
+    if (ouder && sync.loggedIn() && await groot.haalConditie(groot.gegevens(todayISO(), acts()).van).catch(() => false)) naarDashboard();
   } finally { haalt = false; }
 }
 ophalen();

@@ -65,13 +65,13 @@ export function milestones() {
   return out;
 }
 
-function progressOf(m) {
+export function progressOf(m) {
   if (m.cur == null) return 0;
   if (m.unit === 'time') return Math.max(0, Math.min(1, (9000 - m.cur) / (9000 - m.target)));
   if (m.unit === 'down') { const s = m.start ?? m.cur; return s <= m.target ? 1 : Math.max(0, Math.min(1, (s - m.cur) / (s - m.target))); }
   return Math.max(0, Math.min(1, m.cur / m.target));
 }
-function leftText(m) {
+export function leftText(m) {
   if (m.unit === 'race') return `nog ${daysBetween(todayISO(), m.race.date)} dagen`;
   if (m.cur == null) return '';
   if (m.unit === 'time') return `nu ${fmtDur(m.cur)}, nog ${fmtDur(m.cur - m.target)} sneller`;

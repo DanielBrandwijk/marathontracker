@@ -109,7 +109,7 @@ export function conditie(van, today) {
   for (const x of [...((bewaard() || {}).days || []), ...coach.days()]) if (x.ctl != null && x.atl != null && x.date >= van && x.date <= today) per.set(x.date, { date: x.date, ctl: +x.ctl, atl: +x.atl });
   return [...per.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
-async function haalConditie(van) {
+export async function haalConditie(van) {
   const b = bewaard();
   if (!sync.loggedIn() || (b && b.van === van && Date.now() - b.at < 3 * 3600e3)) return false;
   const r = await sync.fn('intervals', { action: 'wellness', oldest: van });

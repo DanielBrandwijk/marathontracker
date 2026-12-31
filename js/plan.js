@@ -263,9 +263,9 @@ export function dayPlan(w0, s, weekActs = []) {
   const rows = [
     { d: 'Ma', done: done([1], 'gym'), t: noGym ? 'Rust of 20\' crosstrainer heel rustig – niet hardlopen' : light ? 'Sportschool licht: 20\' crosstrainer (±130 bpm) + bovenlichaam – niet hardlopen' : 'Sportschool: 20\' crosstrainer (±130 bpm) + bovenlichaam – niet hardlopen', hr: '' },
     { d: 'Di', done: false, t: 'Rust (wandelen of fietsen mag)', hr: '' },
-    { d: 'Wo', done: done([3], 'run'), t: w.wo ? `${w.woT || 'Kwaliteitstraining'} · ±${fmtKm(w.wo)} km` : (w.woT || 'Rust'), hr: w.wo ? hrFor(w.woT || 'drempel') : '' },
+    { d: 'Wo', slot: 'wo', done: done([3], 'run'), t: w.wo ? `${w.woT || 'Kwaliteitstraining'} · ±${fmtKm(w.wo)} km` : (w.woT || 'Rust'), hr: w.wo ? hrFor(w.woT || 'drempel') : '' },
     { d: 'Do', done: done([4], 'gym'), t: noGym ? 'Geen kracht' : light ? 'Sportschool licht – full body' : 'Sportschool full body, accent op benen', hr: '' },
-    { d: 'Vr', done: done([4, 5], 'run'), t: w.dov ? `${w.vrT || 'Rustig'} · ${fmtKm(w.dov)} km` : 'Rust', hr: w.dov ? hrFor(w.vrT || 'rustig') : '' }
+    { d: 'Vr', slot: 'vr', done: done([4, 5], 'run'), t: w.dov ? `${w.vrT || 'Rustig'} · ${fmtKm(w.dov)} km` : 'Rust', hr: w.dov ? hrFor(w.vrT || 'rustig') : '' }
   ];
   if (eigenDagen(w0)) return eigenRijen(w0, rows, race, noGym, weekActs);
   // Sportschool op dinsdag in plaats van maandag: maandag en dinsdag omdraaien.
@@ -277,7 +277,7 @@ export function dayPlan(w0, s, weekActs = []) {
   // Rustige loop bewust op donderdag gezet: kracht en lopen op één dag, vrijdag vrij.
   if (w.dovDag === 'do' && w.dov) {
     const gym = rows[3], run = rows[4];
-    rows[3] = { d: 'Do', run: true, done: run.done && (noGym || gym.done), t: noGym ? run.t : `${run.t} + ${gym.t.charAt(0).toLowerCase() + gym.t.slice(1)}`, hr: run.hr };
+    rows[3] = { d: 'Do', slot: 'vr', run: true, done: run.done && (noGym || gym.done), t: noGym ? run.t : `${run.t} + ${gym.t.charAt(0).toLowerCase() + gym.t.slice(1)}`, hr: run.hr };
     rows[4] = { d: 'Vr', done: false, t: 'Rust', hr: '' };
   } else if (!noGym && !rows[3].done && done([5], 'gym')) {
     const dn = rows[3], vr = rows[4];
@@ -287,15 +287,17 @@ export function dayPlan(w0, s, weekActs = []) {
   if (race) {
     rows.push({ d: race.date === MARATHON.date ? 'Za' : 'Zo', race: true, done: weekActs.some((a) => a.date === race.date && a.distanceKm >= 40),
       t: `${race.name} – 42,2 km`, hr: race === MARATHON ? raceTekst() : 'Rustig starten · zie je wedstrijdplan' });
+  } else if (!w.lang) {
+    rows.push({ d: w.langDag === 'za' ? 'Za' : w.langDag === 'zo' ? 'Zo' : 'Za/zo', slot: 'lang', done: false, t: 'Rust', hr: '' });
   } else {
-    rows.push({ d: w.langDag === 'za' ? 'Za' : w.langDag === 'zo' ? 'Zo' : 'Za/zo', lang: true, km: w.lang, done: done([0, 6], 'run'), t: `${w.langT || 'Lange duurloop'} · ${fmtKm(w.lang)} km`, hr: hrFor(w.langT || 'rustig') });
+    rows.push({ d: w.langDag === 'za' ? 'Za' : w.langDag === 'zo' ? 'Zo' : 'Za/zo', slot: 'lang', lang: true, km: w.lang, done: done([0, 6], 'run'), t: `${w.langT || 'Lange duurloop'} · ${fmtKm(w.lang)} km`, hr: hrFor(w.langT || 'rustig') });
   }
   return rows;
 }
 
 // Dagen van een week waarin je zelf dagen hebt gekozen: elke training staat precies op de gekozen dag.
 function eigenRijen(w, basis, race, noGym, weekActs) {
-  const d = dagen(w), slots = runSlots(w).filter((s) => s.km && !(race && s.slot === 'lang'));
+  const d = dagen(w), alle = runSlots(w).filter((s) => !(race && s.slot === 'lang')), slots = alle.filter((s) => s.km);
   const hr = { wo: 'drempel', vr: 'rustig', lang: 'rustig' };
   const op = (off, cat) => weekActs.some((a) => a.date === addDays(w.start, off) && a.category === cat && (cat !== 'run' || a.distanceKm >= 3));
   const vrijeKeus = !race && langDag(w) === '' && !/lang/.test(w.dagen) && ![d.ma, d.do, d.wo, d.vr].includes(5);
@@ -309,7 +311,7 @@ function eigenRijen(w, basis, race, noGym, weekActs) {
     if (vrijeKeus && off === 5) return;
     const samen = vrijeKeus && off === 6, tekst = gyms.map((g, i) => (run || i ? g.charAt(0).toLowerCase() + g.slice(1) : g));
     const loop = run && `${run.text || (run.slot === 'lang' ? 'Lange duurloop' : 'Rustig')} · ${fmtKm(run.km)} km`;
-    rows.push({ d: samen ? 'Za/zo' : naam, run: !!run, gym: !!gyms.length, ...(run && run.slot === 'lang' ? { lang: true, km: run.km } : {}),
+    rows.push({ d: samen ? 'Za/zo' : naam, slot: (run || alle.find((s) => s.off === off) || {}).slot, run: !!run, gym: !!gyms.length, ...(run && run.slot === 'lang' ? { lang: true, km: run.km } : {}),
       done: (!!run || !!gyms.length) && (!run || op(off, 'run') || (samen && op(5, 'run'))) && (!gyms.length || op(off, 'gym')),
       t: [loop, ...tekst].filter(Boolean).join(' + ') || 'Rust', hr: run ? hrFor(run.text || hr[run.slot]) : '' });
   });

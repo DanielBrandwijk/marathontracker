@@ -331,6 +331,20 @@ textarea { min-height: 90px; resize: vertical; }
 .days li { display: grid; grid-template-columns: 54px 1fr; gap: 8px; padding: 9px 0; border-bottom: 1px solid var(--line); font-size: 15px; }
 .days .d { font-weight: 700; color: var(--ink-2); }
 .days small { display: block; color: var(--ink-3); font-size: 13px; }
+.dagknop { display: flex; justify-content: space-between; gap: 8px; width: 100%; min-height: 48px; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.dagknop em { flex: none; font-style: normal; font-size: 14px; font-weight: 700; color: var(--brand-text); text-decoration: underline; }
+.keuzes { display: grid; gap: 8px; margin-bottom: 12px; }
+.keus { position: relative; display: block; }
+.keus input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.keus > span { display: block; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: 12px; cursor: pointer; font-size: 16px; }
+.keus small { display: block; font-size: 14px; color: var(--ink-3); }
+.keus input:checked + span { border-color: var(--brand-btn); box-shadow: inset 0 0 0 1px var(--brand-btn); }
+.keus input:checked + span b::after { content: " ✓"; color: var(--good); }
+.keus input:focus-visible + span { outline: 3px solid var(--focus); outline-offset: 2px; }
+#trLoop { margin-top: 16px; }
+.stap { display: grid; grid-template-columns: 64px 1fr 64px; gap: 8px; }
+.stap .btn { min-height: 54px; font-size: 24px; padding: 0; margin: 0; }
+.stap input { text-align: center; }
 .days .ok::after { content: " ✓"; color: var(--good); font-weight: 800; }
 
 /* Voorspelling */

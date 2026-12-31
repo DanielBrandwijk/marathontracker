@@ -104,7 +104,9 @@ Tik bij *Trainingen* op **Toevoegen**. Kies het soort en vul de datum, afstand, 
   - **oranje, bijna**: 70% of meer;
   - **rood**: achter.
 - Het schema begint bij deze week. Eerdere weken staan bovenaan in één vak.
-- Tik op een week voor de dagen en je trainingen. Kies **Week aanpassen** om iets te veranderen.
+- Tik op een week voor de dagen en je trainingen. 
+- **Een andere training?** Tik in de week op de training. Kies een voorbeeld, pas met − en + de kilometers aan en kies de dag. Zelf typen kan bij *Eigen tekst*. Terug naar het oude kan met *Uit je schema*.
+- Bij **Week aanpassen** zet je de week op ziek of gemist, of verander je de sportschool en de notitie.
 - **De app doet soms een voorstel**: na ziekte, een gemiste week, een gemiste lange loop, veel te veel kilometers of een test die niet lukte. Er verandert pas iets als jij ja zegt, en je kunt het terugdraaien.
 - **Ziek of een week gemist?** Zet de status op *Ziek* of *Gemist*. Die week telt dan niet mee.
 - **Sportschool** telt mee als het aantal dagen dat je in de sportschool was. Een loopbandtraining telt als hardlopen én als sportschooldag.

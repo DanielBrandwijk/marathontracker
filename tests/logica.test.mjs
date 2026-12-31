@@ -253,3 +253,38 @@ test('zelf aangeven dat een loop een test was, zonder het schema te wijzigen', a
   zetTest(a.id, 0);
   assert.equal(store.get(a.id).type, 'Rustige duurloop'); assert.equal(isTest(store.get(a.id)), false);
 });
+
+// ---------- training kiezen uit voorbeelden ----------
+test('voorbeelden: elke training is te lopen, past in de kilometers en komt op het horloge', async () => {
+  const { keuzes, minKm } = await m('voorbeelden'), { build, P } = await m('workouts');
+  begin();
+  for (const w of plan.weeks()) for (const slot of ['wo', 'vr', 'lang']) {
+    if (slot === 'lang' && plan.raceIn(w)) continue;
+    const k = keuzes(w, slot);
+    assert.equal(k.voorstel[0], k.nu); assert.ok(k.voorstel.length <= 5);
+    for (const x of k.groepen.flatMap((g) => g[1])) {
+      const b = build(x.t, x.km), som = b.segs.reduce((s, y) => s + (y.km || y.sec / P[y.z].s), 0);
+      assert.ok(Math.abs(som - x.km) <= 1.1, `${w.start} ${slot} ${x.t}: ${som} van ${x.km}`); assert.ok(minKm(x.t) <= x.km, x.t);
+      if (!/^Rustig( ≤| \+)/.test(x.t)) assert.ok(b.segs.some((y) => ['DR', 'IV', 'MT', 'MAX'].includes(y.z)), x.t);
+    }
+  }
+});
+test('voorbeelden: rust, kilometers in de tekst en terug naar het schema', async () => {
+  const { keuzes, metKm, wijziging } = await m('voorbeelden'), { events } = await m('workouts');
+  begin();
+  assert.equal(metKm('12 km waarvan 8 km marathontempo', 14), '14 km waarvan 8 km marathontempo');
+  assert.deepEqual(wijziging('vr', 'Rust', 9), { vrT: 'Rust', dov: 0 });
+  for (const slot of ['wo', 'vr', 'lang']) {
+    const w = week('2027-01-04');
+    store.put({ ...w, ...wijziging(slot, 'Rust', 0) });
+    for (const dagen of [null, 'ma1']) {
+      store.put({ ...week('2027-01-04'), dagen });
+      const r = plan.dayPlan(week('2027-01-04'), {}, []).find((x) => x.slot === slot);
+      assert.equal(r.t, 'Rust', slot + dagen); assert.ok(!r.lang);
+    }
+    assert.equal(events('2027-01-04').filter((e) => e.date <= '2027-01-10').length, 2);
+    const terug = keuzes(week('2027-01-04'), slot).voorstel.find((x) => x.label === 'Uit je schema');
+    store.put({ ...week('2027-01-04'), dagen: null, ...wijziging(slot, terug.t, terug.km) });
+    assert.equal(plan.target(week('2027-01-04')), 50);
+  }
+});

@@ -28,6 +28,7 @@ import { prognose, trainingsZin } from './prognose.js';
 import * as uitleg from './uitleg.js';
 import * as groot from './groot.js';
 import { delen } from './vergelijk.js';
+import { keuzes, uitleg as loopUitleg, wijziging, metKm, minKm } from './voorbeelden.js';
 import * as backup from './loopbackup.js';
 import { parseGarmin, buildImport, TYPES, metTypes } from './garmin.js';
 import {
@@ -229,7 +230,7 @@ function weekCardHtml(w, all, today) {
     ${meter('Lange loop', st.longest, w.lang, 'km', ratioCode(w.lang ? st.longest / w.lang : 1, fin, ev.over && ev.over.lang > 0))}
     ${meter('Sportschool', st.gymDays, w.gym, 'keer', ratioCode(w.gym ? st.gymDays / w.gym : 1, fin))}
     ${check.easyLineHtml(list)}
-    <details class="table"><summary>Hele week bekijken</summary>${daysHtml(days)}</details>
+    <details class="table"><summary>Hele week bekijken</summary>${daysHtml(days, w.id)}</details>
   </section>`;
 }
 function fitnessWeekHtml(today, all) {
@@ -246,8 +247,12 @@ function fitnessWeekHtml(today, all) {
     <details class="table"><summary>Hele week bekijken</summary>${daysHtml(fitness.dayRows(start, list))}</details>
   </section>`;
 }
-function daysHtml(days) {
-  return `<ul class="days">${days.map((r) => `<li><span class="d${r.done ? ' ok' : ''}">${r.d}</span><span${r.race ? ' class="week-race"' : ''}>${esc(r.t)}${r.hr ? `<small>${esc(r.hr)}</small>` : ''}</span></li>`).join('')}</ul>`;
+/** De dagen van een week. Met een week-id kun je op een loop tikken om hem te veranderen. */
+function daysHtml(days, id) {
+  return `<ul class="days">${days.map((r) => {
+    const t = `${esc(r.t)}${r.hr ? `<small>${esc(r.hr)}</small>` : ''}`;
+    return `<li><span class="d${r.done ? ' ok' : ''}">${r.d}</span>${id && r.slot ? `<button class="dagknop" type="button" data-act="training" data-id="${esc(id)}" data-slot="${r.slot}"><span>${t}</span><em>Wijzig</em></button>` : `<span${r.race ? ' class="week-race"' : ''}>${t}</span>`}</li>`;
+  }).join('')}</ul>`;
 }
 
 /** Alleen een test of wedstrijd krijgt een oordeel. Een trainingsloop zegt te weinig. */
@@ -486,7 +491,7 @@ function weekHtml(w, i, all, today) {
       <div class="week-detail" ${isOpen ? '' : 'hidden'}>
         ${fin ? `<p>${esc(terugblik.oordeel(w, st, t ? st.km / t : null))}</p>` : ''}
         ${check.easyLineHtml(list)}
-        ${daysHtml(plan.dayPlan(w, S(), list))}
+        ${daysHtml(plan.dayPlan(w, S(), list), fin ? '' : w.id)}
         <h3>Trainingen deze week</h3>${actList(list)}
         ${st.gymMin ? `<p class="muted">Sportschool totaal: ${st.gymMin} minuten</p>` : ''}
         <div class="inline-btns">${fin ? '' : `<button class="btn btn-secondary" type="button" data-act="dagen" data-id="${w.id}">Dagen omwisselen</button>`}<button class="btn btn-secondary" data-act="edit-week" data-id="${w.id}">Week aanpassen</button></div>
@@ -497,7 +502,7 @@ function renderSchema() {
   const today = todayISO(), all = acts(), weeks = plan.weeks();
   const oud = weeks.filter((w) => plan.weekEnd(w) < today), rest = weeks.slice(oud.length);
   let html = `<h1>Schema</h1>
-    <p class="lead">Tik op een week voor de dagen, je trainingen en om de week aan te passen.</p>`;
+    <p class="lead">Tik op een week om de dagen te zien. Tik daarna op een training om een andere te kiezen.</p>`;
   html += aanpassen.cardHtml(today) || aanpassen.undoHtml();
   if (today <= plan.ROTTERDAM.date) html += '<p class="snel"><a class="link" href="#/wedstrijd">Wedstrijdplan</a><a class="link" href="#/meer/uitleg">Wat betekenen de kleuren?</a></p>';
   if (oud.length) html += vouw('oudeweken', 'Eerdere weken', `week 1 tot en met ${oud.length}`, [...oud].reverse().map((w) => weekHtml(w, weeks.indexOf(w), all, today)).join(''));
@@ -520,15 +525,18 @@ function openWeekForm(id) {
     <form id="weekForm" novalidate>
       <fieldset class="field"><legend>Status</legend><div class="seg" style="--n:4">${Object.entries(plan.STATUS).map(([k, l]) =>
         `<label><input type="radio" name="status" value="${k}" ${(w.status || 'normaal') === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></fieldset>
+      <label class="field"><span>Sportschool (aantal keer)</span><input name="gym" inputmode="numeric" autocomplete="off" value="${w.gym ?? 0}"></label>
+      <label class="field"><span>Notitie van de week</span><input type="text" name="focus" value="${esc(w.focus || '')}"></label>
+      <p class="hint">Een andere training kiezen? Sluit dit scherm en tik in de week op die training.</p>
+      <details class="table"><summary>Alle lopen zelf typen</summary>
       <div class="grid2">
         ${num('wo', w.wo, 'Tempo of test (km)')}${num('dov', w.dov, 'Rustige loop (km)')}
         ${num('lang', w.lang, plan.raceIn(w) ? 'Wedstrijd (km)' : 'Lange duurloop (km)')}
       </div>
-      <label class="field"><span>Sportschool (aantal keer)</span><input name="gym" inputmode="numeric" autocomplete="off" value="${w.gym ?? 0}"></label>
       <label class="field"><span>Tempo of test: training</span><input type="text" name="woT" value="${esc(plan.toon(w.woT))}"></label>
       <label class="field"><span>Rustige loop: training</span><input type="text" name="vrT" value="${esc(plan.toon(w.vrT))}"></label>
       <label class="field"><span>Lange duurloop: training</span><input type="text" name="langT" value="${esc(plan.toon(w.langT))}"></label>
-      <label class="field"><span>Notitie van de week</span><input type="text" name="focus" value="${esc(w.focus || '')}"></label>
+      </details>
       <p class="muted" id="wkTotal"></p>
       <div class="inline-btns">
         ${prev ? '<button class="btn btn-secondary" type="button" id="wkPrev">Neem vorige week over</button>' : ''}
@@ -554,6 +562,67 @@ function openWeekForm(id) {
   });
 }
 
+/** Een andere training kiezen voor één loop: voorbeeld, kilometers en dag. */
+function openTraining(id, slot) {
+  const w = store.get(id);
+  if (!w || (slot === 'lang' && plan.raceIn(w))) return;
+  const k = keuzes(w, slot), los = slot === 'lang' && plan.langDag(w) === '';
+  const lijst = [], rij = (x, label) => { lijst.push(x); return `<label class="keus"><input type="radio" name="tr" value="${lijst.length - 1}"${x === k.nu ? ' checked' : ''}><span><b>${esc(plan.toon(x.t))}</b><small>${[x.km ? fmtKm(x.km) + ' km' : '', label].filter(Boolean).join(' · ')}</small></span></label>`; };
+  const RUST = { t: 'Rust', km: 0 };
+  let d = plan.dagen(w), km = k.nu.km, tekst = k.nu.t;
+  openSheet(`<h2>Training kiezen</h2><p class="muted">Week van ${esc(weekRange(w.start))}</p>
+    <form id="trForm" novalidate>
+      <div class="keuzes">${k.voorstel.map((x) => rij(x, x.label)).join('')}${k.nu.km ? rij(RUST, 'Deze loop overslaan') : ''}</div>
+      <details class="table"><summary>Meer voorbeelden</summary>${k.groepen.map(([n, l]) => `<h3>${n}</h3><div class="keuzes">${l.map((x) => rij(x, '')).join('')}</div>`).join('')}</details>
+      <details class="table" id="trEigen"><summary>Eigen tekst</summary><label class="field"><span>Training</span><input type="text" name="eigen" autocomplete="off"></label></details>
+      <div id="trLoop">
+        <div class="field"><span id="trKmL">Kilometers</span><div class="stap"><button class="btn btn-secondary" type="button" data-stap="-1" aria-label="1 kilometer minder">−</button><input name="km" inputmode="decimal" autocomplete="off" aria-labelledby="trKmL"><button class="btn btn-secondary" type="button" data-stap="1" aria-label="1 kilometer meer">+</button></div></div>
+        <label class="field"><span>Dag</span><select name="dag">${DAGNAAM.map((n, i) => `<option value="${i}">${los && i === 6 ? 'Zaterdag of zondag' : `${n} ${fmtDate(addDays(w.start, i), { weekday: false })}`}</option>`).join('')}</select></label>
+      </div>
+      <p class="hint" id="trUitleg" role="status"></p>
+      <p class="form-error" id="trFout" hidden></p>
+      <div class="sheet-actions"><button class="btn btn-primary btn-big" type="submit">Opslaan</button><button class="btn btn-ghost" type="button" data-close>Annuleren</button></div>
+    </form>`, (sh) => {
+    const f = $('#trForm', sh), E = f.elements, NAAM = { wo: 'Je tempotraining', vr: 'Je rustige loop', lang: 'Je lange loop' };
+    const toon = (metVeld = true) => {
+      const rust = /^rust\b/i.test(tekst), was = plan.dagen(w), ander = plan.LOPEN.find((x) => x !== slot && d[x] !== was[x]);
+      $('#trLoop', sh).hidden = rust;
+      if (metVeld) E.km.value = String(km).replace('.', ',');
+      E.dag.value = String(d[slot]);
+      $('#trUitleg', sh).textContent = [loopUitleg(tekst, rust ? 0 : km), !rust && ander ? `${NAAM[ander]} gaat naar ${DAGNAAM[d[ander]].toLowerCase()}.` : ''].filter(Boolean).join(' ');
+      $('#trFout', sh).hidden = true;
+    };
+    const zetKm = (v, metVeld) => { km = v; tekst = metKm(tekst, km); toon(metVeld); };
+    E.eigen.value = plan.toon(k.nu.t); toon();
+    f.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-stap]');
+      if (!b) return;
+      const op = b.dataset.stap === '1', min = minKm(tekst);
+      zetKm(op ? Math.floor(km) + 1 : Math.min(km, Math.max(min, Math.ceil(km) - 1)));
+      if (!op && km <= min) $('#trUitleg', sh).textContent += ' Korter past deze training niet.';
+    });
+    f.addEventListener('input', (e) => {
+      if (e.target.name === 'km') zetKm(parseNum(E.km.value) || 0, false);
+      if (e.target.name === 'eigen') {
+        tekst = E.eigen.value; if (!km) km = keuzes(w, slot).groepen[0][1][0].km;
+        f.querySelectorAll('[name=tr]:checked').forEach((x) => { x.checked = false; }); toon();
+      }
+    });
+    f.addEventListener('change', (e) => {
+      if (e.target.name === 'tr') { const x = lijst[Number(e.target.value)]; tekst = x.t; km = x.km; E.eigen.value = plan.toon(tekst); toon(); }
+      if (e.target.name === 'dag') { d = plan.verplaats(plan.dagen(w), slot, Number(E.dag.value)); toon(); }
+    });
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const rust = /^rust\b/i.test(tekst);
+      if (!rust && !(km > 0 && km <= 60)) { const p = $('#trFout', sh); p.textContent = 'Vul de kilometers in, tussen 1 en 60.'; p.hidden = false; return; }
+      metTypes(() => store.put({ ...store.get(id), ...wijziging(slot, tekst, km), ...(rust ? {} : { dagen: plan.dagenTekst(w, d) }) }));
+      closeSheet(); toast('Training opgeslagen'); route();
+    });
+  });
+}
+
+const DAGNAAM = ['Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag', 'Zondag'];
 /** Zelf kiezen op welke dag je elke training doet. Kies je een dag waarop al een loop staat, dan ruilen ze. */
 function openDagen(id) {
   const w = store.get(id);
@@ -562,10 +631,9 @@ function openDagen(id) {
   const items = slots.map((s) => [s.slot, `${s.text || 'Loop'} · ${fmtKm(s.km)} km`]);
   if (soort !== 'geen' && soort !== 'herstel') items.push(['ma', 'Sportschool: bovenlichaam'], ['do', 'Sportschool: full body']);
   let d = plan.dagen(w);
-  const LANG = ['Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag', 'Zondag'];
   openSheet(`<h2>Dagen omwisselen</h2><p class="muted">${weekRange(w.start)}. Kies per training de dag. Staat er op die dag al een loop, dan ruilen ze.</p>
     <form id="dagForm" novalidate>
-      ${items.map(([k, t]) => `<label class="field"><span>${esc(t)}</span><select name="${k}">${LANG.map((n, i) => `<option value="${i}">${n} ${fmtDate(addDays(w.start, i), { weekday: false })}</option>`).join('')}</select></label>`).join('')}
+      ${items.map(([k, t]) => `<label class="field"><span>${esc(t)}</span><select name="${k}">${DAGNAAM.map((n, i) => `<option value="${i}">${n} ${fmtDate(addDays(w.start, i), { weekday: false })}</option>`).join('')}</select></label>`).join('')}
       <p class="note-warn" id="dagLet" role="status" hidden></p>
       <div class="sheet-actions"><button class="btn btn-primary btn-big" type="submit">Opslaan</button><button class="btn btn-secondary" type="button" id="dagVast">Terug naar mijn vaste dagen</button><button class="btn btn-ghost" type="button" data-close>Annuleren</button></div>
     </form>`, (sh) => {
@@ -975,6 +1043,7 @@ document.addEventListener('click', async (e) => {
     case 'meer-weken': { const y = window.scrollY; actWeken += 10; renderActs(); window.scrollTo(0, y); break; }
     case 'edit-week': openWeekForm(id); break;
     case 'dagen': openDagen(id); break;
+    case 'training': openTraining(id, t.dataset.slot); break;
     case 'body-new': body.openMeasureForm(); break;
     case 'body-edit': body.openMeasureForm(store.get(id)); break;
     case 'goal-new': body.openGoalForm(); break;

@@ -186,6 +186,11 @@ function todayPlan(today, all) {
   const dow = fromISO(today).getDay();
   const race = rows.find((r) => r.race);
   if (race && plan.raceIn(w) && plan.raceIn(w).date === today) return { t: race.t, hr: race.hr, race: true };
+  if (plan.eigenDagen(w)) {
+    const r = rows.find((x) => x.d === plan.DAG[(dow + 6) % 7]) || rows.find((x) => x.d === 'Za/zo');
+    if (r.d === 'Za/zo' && r.done && !all.some((a) => a.date === today && a.category === 'run')) return { t: 'Rust: je lange duurloop is al gedaan', hr: '' };
+    return { ...r, t: (r.d === 'Za/zo' && dow === 6 ? 'Vandaag of morgen: ' : '') + r.t };
+  }
   const byDay = { 1: 'Ma', 2: 'Di', 3: 'Wo', 4: 'Do', 5: 'Vr' };
   if (byDay[dow]) return rows.find((r) => r.d === byDay[dow]);
   const lang = rows.find((r) => r.lang);
@@ -196,6 +201,7 @@ function todayPlan(today, all) {
 function todayCardHtml(today, all) {
   const p = todayPlan(today, all), rood = (check.warning(today) || {}).level === 'bad';
   const doneToday = all.filter((a) => a.date === today);
+  const week = fitness.active(today) ? null : plan.weeks().find((x) => today >= x.start && today <= plan.weekEnd(x));
   return `<section class="card today">
     <div class="today-head"><h2>Vandaag</h2><span class="muted">${esc(fmtDate(today))}</span></div>
     ${rood ? '<p class="today-plan">Vandaag geen training</p>' : p ? `<p class="today-plan${p.race ? ' week-race' : ''}">${esc(p.t)}</p>${p.hr ? `<p class="today-hr">${esc(p.hr)}</p>` : ''}` : '<p class="muted">Geen schema voor vandaag.</p>'}
@@ -203,6 +209,7 @@ function todayCardHtml(today, all) {
     ${p && /sportschool|kracht/i.test(p.t) && !/geen kracht/i.test(p.t) && !rood ? `<p><a class="btn btn-secondary" href="#/kracht/${dagVan(p.t)}">Bekijk je krachttraining</a></p>` : ''}
     ${doneToday.length ? `<h3>Gedaan</h3>${actList(doneToday)}` : ''}
     ${check.dagHtml(today)}
+    ${week ? `<p><button class="btn btn-secondary" type="button" data-act="dagen" data-id="${week.id}">Dagen omwisselen</button></p>` : ''}
   </section>`;
 }
 
@@ -482,7 +489,7 @@ function weekHtml(w, i, all, today) {
         ${daysHtml(plan.dayPlan(w, S(), list))}
         <h3>Trainingen deze week</h3>${actList(list)}
         ${st.gymMin ? `<p class="muted">Sportschool totaal: ${st.gymMin} minuten</p>` : ''}
-        <button class="btn btn-secondary" data-act="edit-week" data-id="${w.id}">Week aanpassen</button>
+        <div class="inline-btns">${fin ? '' : `<button class="btn btn-secondary" type="button" data-act="dagen" data-id="${w.id}">Dagen omwisselen</button>`}<button class="btn btn-secondary" data-act="edit-week" data-id="${w.id}">Week aanpassen</button></div>
       </div>
     </article>`;
 }
@@ -514,16 +521,13 @@ function openWeekForm(id) {
       <fieldset class="field"><legend>Status</legend><div class="seg" style="--n:4">${Object.entries(plan.STATUS).map(([k, l]) =>
         `<label><input type="radio" name="status" value="${k}" ${(w.status || 'normaal') === k ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></fieldset>
       <div class="grid2">
-        ${num('wo', w.wo, 'Woensdag (km)')}${num('dov', w.dov, 'Rustige loop (km)')}
+        ${num('wo', w.wo, 'Tempo of test (km)')}${num('dov', w.dov, 'Rustige loop (km)')}
         ${num('lang', w.lang, plan.raceIn(w) ? 'Wedstrijd (km)' : 'Lange duurloop (km)')}
       </div>
       <label class="field"><span>Sportschool (aantal keer)</span><input name="gym" inputmode="numeric" autocomplete="off" value="${w.gym ?? 0}"></label>
-      <label class="field"><span>Woensdag: training</span><input type="text" name="woT" value="${esc(plan.toon(w.woT))}"></label>
+      <label class="field"><span>Tempo of test: training</span><input type="text" name="woT" value="${esc(plan.toon(w.woT))}"></label>
       <label class="field"><span>Rustige loop: training</span><input type="text" name="vrT" value="${esc(plan.toon(w.vrT))}"></label>
       <label class="field"><span>Lange duurloop: training</span><input type="text" name="langT" value="${esc(plan.toon(w.langT))}"></label>
-      <fieldset class="field"><legend>Rustige loop op</legend><div class="seg" style="--n:2">${[['do', 'Donderdag'], ['vr', 'Vrijdag']].map(([v, l]) => `<label><input type="radio" name="dovDag" value="${v}" ${plan.dovDag(w) === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></fieldset>
-      <fieldset class="field"><legend>Lange duurloop op</legend><div class="seg">${[['za', 'Zaterdag'], ['zo', 'Zondag'], ['', 'Maakt niet uit']].map(([v, l]) => `<label><input type="radio" name="langDag" value="${v}" ${plan.langDag(w) === v ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div></fieldset>
-      <p class="hint">Maandag is altijd sportschool, nooit hardlopen. Dinsdag is rust. Donderdag blijft krachtdag, ook als je dan loopt.</p>
       <label class="field"><span>Notitie van de week</span><input type="text" name="focus" value="${esc(w.focus || '')}"></label>
       <p class="muted" id="wkTotal"></p>
       <div class="inline-btns">
@@ -544,13 +548,45 @@ function openWeekForm(id) {
     f.addEventListener('submit', (e) => {
       e.preventDefault();
       const v = (k) => Math.max(0, parseNum(E[k].value) || 0), T = (k) => plan.bewaarTekst(E[k].value.trim());
-      // Zelfde dag als je vaste loopdag? Dan niets bewaren, zodat de week je instelling blijft volgen.
-      const std = plan.standaardDagen(), dag = (x, s) => (x === s ? null : x);
-      store.put({ ...w, status: E.status.value, dovDag: dag(E.dovDag.value, std.dov), langDag: dag(E.langDag.value, std.lang), ma: 0, woT: T('woT'), vrT: T('vrT'), langT: T('langT'), wo: v('wo'), dov: v('dov'), lang: v('lang'), gym: Math.round(v('gym')), focus: E.focus.value.trim() });
+      store.put({ ...w, status: E.status.value, ma: 0, woT: T('woT'), vrT: T('vrT'), langT: T('langT'), wo: v('wo'), dov: v('dov'), lang: v('lang'), gym: Math.round(v('gym')), focus: E.focus.value.trim() });
       closeSheet(); toast('Week opgeslagen'); route();
     });
   });
 }
+
+/** Zelf kiezen op welke dag je elke training doet. Kies je een dag waarop al een loop staat, dan ruilen ze. */
+function openDagen(id) {
+  const w = store.get(id);
+  if (!w) return;
+  const race = plan.raceIn(w), soort = plan.krachtSoort(w), slots = plan.runSlots(w).filter((s) => s.km && !(race && s.slot === 'lang'));
+  const items = slots.map((s) => [s.slot, `${s.text || 'Loop'} · ${fmtKm(s.km)} km`]);
+  if (soort !== 'geen' && soort !== 'herstel') items.push(['ma', 'Sportschool: bovenlichaam'], ['do', 'Sportschool: full body']);
+  let d = plan.dagen(w);
+  const LANG = ['Maandag', 'Dinsdag', 'Woensdag', 'Donderdag', 'Vrijdag', 'Zaterdag', 'Zondag'];
+  openSheet(`<h2>Dagen omwisselen</h2><p class="muted">${weekRange(w.start)}. Kies per training de dag. Staat er op die dag al een loop, dan ruilen ze.</p>
+    <form id="dagForm" novalidate>
+      ${items.map(([k, t]) => `<label class="field"><span>${esc(t)}</span><select name="${k}">${LANG.map((n, i) => `<option value="${i}">${n} ${fmtDate(addDays(w.start, i), { weekday: false })}</option>`).join('')}</select></label>`).join('')}
+      <p class="note-warn" id="dagLet" role="status" hidden></p>
+      <div class="sheet-actions"><button class="btn btn-primary btn-big" type="submit">Opslaan</button><button class="btn btn-secondary" type="button" id="dagVast">Terug naar mijn vaste dagen</button><button class="btn btn-ghost" type="button" data-close>Annuleren</button></div>
+    </form>`, (sh) => {
+    const f = $('#dagForm', sh), E = f.elements;
+    const toon = () => {
+      for (const [k] of items) E[k].value = String(d[k]);
+      const zwaar = slots.filter((s) => s.slot === 'lang' || plan.isTempo(s.text)).map((s) => d[s.slot]).sort();
+      const p = $('#dagLet', sh), naast = zwaar.some((x, i) => i && x - zwaar[i - 1] === 1);
+      p.hidden = !naast; p.textContent = naast ? 'Je tempotraining en je lange loop vallen op twee dagen na elkaar. Het mag, maar een dag ertussen is beter voor je herstel.' : '';
+    };
+    toon();
+    f.addEventListener('change', (e) => { d = plan.verplaats(d, e.target.name, Number(e.target.value)); toon(); });
+    $('#dagVast', sh).addEventListener('click', () => { d = plan.basisDagen(w); toon(); });
+    f.addEventListener('submit', (e) => {
+      e.preventDefault();
+      store.put({ ...store.get(id), dagen: plan.dagenTekst(w, d) });
+      closeSheet(); toast('Dagen opgeslagen'); route();
+    });
+  });
+}
+view.addEventListener('change', (e) => { if (e.target.name === 'testdag') { aanpassen.kiesDag(e.target.value); route(); } });
 
 // ---------- Voortgang ----------
 // Grafieken beginnen eind augustus; weken vóór het schema hebben geen planning.
@@ -933,6 +969,7 @@ document.addEventListener('click', async (e) => {
     case 'filter': actFilter = t.dataset.v; actWeken = WEKEN; renderActs(); break;
     case 'meer-weken': { const y = window.scrollY; actWeken += 10; renderActs(); window.scrollTo(0, y); break; }
     case 'edit-week': openWeekForm(id); break;
+    case 'dagen': openDagen(id); break;
     case 'body-new': body.openMeasureForm(); break;
     case 'body-edit': body.openMeasureForm(store.get(id)); break;
     case 'goal-new': body.openGoalForm(); break;

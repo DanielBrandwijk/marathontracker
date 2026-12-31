@@ -8,7 +8,7 @@ import { todayISO, addDays, mondayOf, daysBetween, fmtDate, fmtKm, esc } from '.
 const RUST = 'Rustig ≤145 bpm';
 const half = (v) => Math.round(v * 2) / 2;
 const LOST = ['ziek', 'gemist'];
-const FIELDS = ['status', 'woT', 'wo', 'vrT', 'dov', 'langT', 'lang', 'gym', 'focus', 'dovDag', 'langDag'];
+const FIELDS = ['status', 'woT', 'wo', 'vrT', 'dov', 'langT', 'lang', 'gym', 'focus', 'dovDag', 'langDag', 'dagen'];
 const VOLUIT = /voluit/i;
 
 const longestIn = (acts, from, to) => acts.filter((a) => a.category === 'run' && a.date >= from && a.date <= to).reduce((m, a) => Math.max(m, a.distanceKm || 0), 0);
@@ -26,15 +26,15 @@ function capLong(w, max) {
 function easeWeek(w, f, today) {
   if (plan.raceIn(w)) return w;
   const n = { ...w };
-  if (addDays(w.start, 2) >= today && w.wo) { n.wo = half(Math.max(5, w.wo * f)); n.woT = RUST; }
-  if (addDays(w.start, 4) >= today && w.dov) { n.dov = half(Math.max(4, w.dov * f)); n.vrT = RUST; }
+  if (addDays(w.start, plan.dagen(w).wo) >= today && w.wo) { n.wo = half(Math.max(5, w.wo * f)); n.woT = RUST; }
+  if (addDays(w.start, plan.dagen(w).vr) >= today && w.dov) { n.dov = half(Math.max(4, w.dov * f)); n.vrT = RUST; }
   return n;
 }
 // Een lichtere week na veel te veel kilometers. Een test blijft staan.
 function lichter(w, today) {
   const n = { ...w };
-  if (addDays(w.start, 2) >= today && w.wo && !VOLUIT.test(w.woT || '')) { n.wo = half(Math.max(5, w.wo * 0.8)); n.woT = RUST; }
-  if (addDays(w.start, plan.dovDag(w) === 'do' ? 3 : 4) >= today && w.dov) { n.dov = half(Math.max(4, w.dov * 0.8)); n.vrT = RUST; }
+  if (addDays(w.start, plan.dagen(w).wo) >= today && w.wo && !VOLUIT.test(w.woT || '')) { n.wo = half(Math.max(5, w.wo * 0.8)); n.woT = RUST; }
+  if (addDays(w.start, plan.dagen(w).vr) >= today && w.dov) { n.dov = half(Math.max(4, w.dov * 0.8)); n.vrT = RUST; }
   if (addDays(w.start, 5) >= today && w.lang >= 14 && !VOLUIT.test(w.langT || '')) n.lang = half(w.lang * 0.85);
   return n;
 }
@@ -86,25 +86,38 @@ export function testZin(w, acts, today = todayISO()) {
   const t = testGemist(w, acts, today);
   return t ? `De test van ${t.naam} is niet gelukt: de app vindt geen stuk van die lengte.` : '';
 }
+// Op welke dagen kan de test deze week nog? Niet op de dag van de andere zware loop, en niet als je die dag al liep.
+function testDagen(x, slot, acts, today) {
+  const d = plan.dagen(x), ander = slot === 'lang' ? 'wo' : 'lang';
+  return [0, 1, 2, 3, 4, 5, 6].filter((o) => addDays(x.start, o) >= today && o !== d[ander] && !acts.some((a) => a.category === 'run' && a.date === addDays(x.start, o)));
+}
+// Is de training die plaats maakt voor de test al gelopen, dan past de test er niet meer bij.
+const alGelopen = (x, slot, acts) => acts.some((a) => a.category === 'run' && a.distanceKm >= 3 && a.date === addDays(x.start, plan.dagen(x)[slot]));
+let keuzeDag = null; // de dag die je op de kaart hebt gekozen (datum)
+export const kiesDag = (date) => { keuzeDag = date; };
+
 function testVoorstel(weeks, acts, today) {
   for (const w of weeks) {
     const t = testGemist(w, acts, today), key = 'test-' + w.start;
-    if (!t || daysBetween(t.date, today) > 28 || decided(key)) continue;
+    if (!t || daysBetween(t.date, today) > 42 || decided(key)) continue;
     // Eerste week waar de test in past: niet vlak voor een andere test en niet in een week die net lichter is gemaakt.
     const nieuw = weeks.find((x) => {
-      const d = addDays(x.start, t.off);
-      if (d <= today || daysBetween(today, d) > 14 || (x.status || 'normaal') !== 'normaal' || plan.raceIn(x) || ['Taper', 'Race', 'Rotterdam'].includes(x.fase) || plan.testIn(x)) return false;
+      const kan = testDagen(x, t.slot, acts, today), d = kan.length ? addDays(x.start, kan[0]) : '';
+      if (!d || alGelopen(x, t.slot, acts) || daysBetween(today, d) > 14 || (x.status || 'normaal') !== 'normaal' || plan.raceIn(x) || ['Taper', 'Race', 'Rotterdam'].includes(x.fase) || plan.testIn(x)) return false;
       const volgende = plan.volgendeTest(d);
       return !(volgende && daysBetween(d, volgende.date) < 14) && !store.all('adjust').some((r) => r.yes && !r.undone && r.changes.some((c) => c.start === x.start));
     });
     if (!nieuw) continue;
-    const dag = fmtDate(addDays(nieuw.start, t.off), { weekday: false }), l = acts.filter((a) => a.category === 'run' && a.date === t.date), n = l.length ? delen(l[0], acts).length : 0;
+    const kan = testDagen(nieuw, t.slot, acts, today), gewoon = plan.dagen(nieuw)[t.slot];
+    const off = kan.find((o) => addDays(nieuw.start, o) === keuzeDag) ?? (kan.includes(gewoon) ? gewoon : kan[0]);
+    const vanaf = Math.max(0, daysBetween(nieuw.start, today)), dagKeus = plan.dagenTekst(nieuw, plan.verplaats(plan.dagen(nieuw), t.slot, off, vanaf));
+    const dag = fmtDate(addDays(nieuw.start, off)), l = acts.filter((a) => a.category === 'run' && a.date === t.date), n = l.length ? delen(l[0], acts).length : 0;
     // De lange loop wordt evenveel korter als de test langer is: zo blijft de week even zwaar.
     const korter = t.slot === 'wo' && nieuw.lang >= 14 && !VOLUIT.test(nieuw.langT || '') ? Math.max(0, w.wo - nieuw.wo) : 0;
-    const change = diff(nieuw, { ...nieuw, ...(t.slot === 'wo' ? { woT: w.woT, wo: w.wo, ...(korter ? { lang: nieuw.lang - korter } : {}) } : { langT: w.langT, lang: w.lang }) });
+    const change = diff(nieuw, { ...nieuw, dagen: dagKeus, ...(t.slot === 'wo' ? { woT: w.woT, wo: w.wo, ...(korter ? { lang: nieuw.lang - korter } : {}) } : { langT: w.langT, lang: w.lang }) });
     if (!change) continue;
-    return { key, title: `Test van ${t.naam} niet gelukt`, why: `Op ${fmtDate(t.date, { weekday: false })} stond er een test. De app vindt die dag geen stuk van ${fmtKm(t.testKm)} km achter elkaar.${n > 1 ? ` Je horloge sloeg de training op in ${n} delen.` : ''} Met een test weet je of je doeltijd past. Je kunt hem op ${dag} alsnog lopen.${korter ? ` Je lange loop wordt die week ${fmtKm(korter)} km korter, zodat de week niet zwaarder wordt.` : ''}`,
-      note: 'Loop de afstand aan één stuk en sla de training pas op na het uitlopen.', yes: `Zet op ${dag}`, changes: [change] };
+    return { key, title: `Test van ${t.naam} niet gelukt`, why: `Op ${fmtDate(t.date, { weekday: false })} stond er een test. De app vindt die dag geen stuk van ${fmtKm(t.testKm)} km achter elkaar.${n > 1 ? ` Je horloge sloeg de training op in ${n} delen.` : ''} Met een test weet je of je doeltijd past. Je kunt hem alsnog lopen. Kies zelf de dag.${korter ? ` Je lange loop wordt die week ${fmtKm(korter)} km korter, zodat de week niet zwaarder wordt.` : ''}`,
+      note: 'Loop de afstand aan één stuk en sla de training pas op na het uitlopen.', yes: `Zet op ${dag}`, dagen: kan.map((o) => addDays(nieuw.start, o)), dag: addDays(nieuw.start, off), changes: [change] };
   }
   return null;
 }
@@ -184,7 +197,7 @@ export function proposal(today = todayISO()) {
 
 /** Zet deze en de komende weken terug naar het oorspronkelijke schema. Terugdraaien kan. Geeft het aantal veranderde weken. */
 export function herstel(today = todayISO()) {
-  const changes = plan.weeks().filter((w) => plan.weekEnd(w) >= today).map((w) => { const d = plan.defaultFor(w.start); return d && diff(w, { ...w, dovDag: null, langDag: null, ...d }); }).filter(Boolean);
+  const changes = plan.weeks().filter((w) => plan.weekEnd(w) >= today).map((w) => { const d = plan.defaultFor(w.start); return d && diff(w, { ...w, dovDag: null, langDag: null, dagen: null, ...d }); }).filter(Boolean);
   if (!changes.length) return 0;
   store.putMany([{ id: 'adjust-herstel-' + Date.now().toString(36), kind: 'adjust', date: today, yes: true, title: 'Schema teruggezet', changes },
     ...changes.map((c) => ({ ...store.get(c.id), ...c.after }))]);
@@ -192,14 +205,19 @@ export function herstel(today = todayISO()) {
 }
 
 const LABEL = { woT: 'wo', wo: 'wo', vrT: 'vr', dov: 'vr', langT: 'lang', lang: 'lang' };
+// Welke loop gaat naar een andere dag?
+function dagWissel(b, a) {
+  const van = plan.dagen(b), naar = plan.dagen(a), naam = { wo: 'Tempo of test', vr: 'Rustige loop', lang: 'Lange loop' };
+  return plan.LOPEN.filter((k) => van[k] !== naar[k]).map((k) => `<span>${naam[k]}: <s>${plan.DAG[van[k]].toLowerCase()}</s> → <b>${plan.DAG[naar[k]].toLowerCase()}</b></span>`).join('');
+}
 function changeHtml(c) {
   const w = store.get(c.id) || {};
   const b = { ...w, ...c.before }, a = { ...w, ...c.after };
   if (c.after.status && Object.keys(c.after).length === 1) return `<li><b>Week van ${esc(fmtDate(c.start, { weekday: false }))}</b><span>Status wordt ${esc(plan.STATUS[c.after.status].toLowerCase())}</span></li>`;
   const slots = [...new Set(Object.keys(c.after).map((k) => LABEL[k]).filter(Boolean))];
-  const G = { wo: ['Woensdag', 'woT', 'wo'], vr: ['Rustige loop', 'vrT', 'dov'], lang: ['Lange loop', 'langT', 'lang'] };
+  const G = { wo: ['Tempo of test', 'woT', 'wo'], vr: ['Rustige loop', 'vrT', 'dov'], lang: ['Lange loop', 'langT', 'lang'] };
   const t = (x, [, tx, km], full) => `${fmtKm(x[km])} km${full ? ' ' + esc(plan.toon((x[tx] || '').replace(/^Rustig ≤145 bpm$/, 'rustig'))) : ''}`;
-  return `<li><b>Week van ${esc(fmtDate(c.start, { weekday: false }))}</b>${slots.map((s) => { const full = b[G[s][1]] !== a[G[s][1]]; return `<span>${G[s][0]}: <s>${t(b, G[s], full)}</s> → <b>${t(a, G[s], full)}</b></span>`; }).join('')}</li>`;
+  return `<li><b>Week van ${esc(fmtDate(c.start, { weekday: false }))}</b>${slots.map((s) => { const full = b[G[s][1]] !== a[G[s][1]]; return `<span>${G[s][0]}: <s>${t(b, G[s], full)}</s> → <b>${t(a, G[s], full)}</b></span>`; }).join('')}${dagWissel(b, a)}</li>`;
 }
 
 let shown = null;
@@ -207,6 +225,7 @@ export function cardHtml(today = todayISO()) {
   const p = shown = proposal(today);
   if (!p) return '';
   return `<section class="card adjust"><h2>${esc(p.title)}</h2><p>${esc(p.why)}</p>
+    ${p.dagen ? `<label class="field"><span>Dag van de test</span><select name="testdag">${p.dagen.map((d) => `<option value="${d}"${d === p.dag ? ' selected' : ''}>${esc(d === today ? 'Vandaag, ' + fmtDate(d) : fmtDate(d))}</option>`).join('')}</select></label>` : ''}
     <ul class="adjlist">${p.changes.map(changeHtml).join('')}</ul>
     ${p.note ? `<p class="muted">${esc(p.note)}</p>` : ''}
     <div class="inline-btns"><button class="btn btn-primary" data-act="adj-yes">${esc(p.yes || 'Schema aanpassen')}</button><button class="btn btn-secondary" data-act="adj-no">Laat zo</button></div></section>`;

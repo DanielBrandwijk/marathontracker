@@ -98,7 +98,7 @@ test('een gelukte test geeft geen melding', () => {
 });
 test('geen nieuwe testdag vlak voor de volgende test', () => {
   begin(inDelen(), netjes('2026-12-07'), netjes('2026-12-14'), netjes('2026-12-21'));
-  const p = aan.proposal('2027-01-01');
+  const p = aan.proposal('2027-01-04');
   assert.ok(!p || p.key !== 'test-2026-11-30');
 });
 
@@ -198,4 +198,37 @@ test('één back-up met trainingen en meetpunten, en oude bestanden blijven lees
   assert.equal(terug.records[0].id, 'a'); assert.equal(backup.isLoopanalyse(terug), false); assert.equal(backup.isLoopanalyse(terug.loopanalyse), true);
   assert.deepEqual(backup.controleer(terug.loopanalyse).instellingen, { temps: { a: 12 }, grens: 355, groepen: { rustig: 400 } });
   assert.equal((await backup.uitpakken(new TextEncoder().encode('{"records":[]}'))).records.length, 0);
+});
+
+// ---------- zelf dagen kiezen ----------
+test('dagen omwisselen: twee lopen ruilen, en het vaste ritme bewaart niets', () => {
+  begin();
+  const w = week('2026-12-28'), d = plan.verplaats(plan.dagen(w), 'wo', 4);
+  assert.deepEqual([d.wo, d.vr, d.lang], [4, 2, 6]);
+  assert.equal(plan.dagenTekst(w, d), 'wo4 vr2'); assert.equal(plan.dagenTekst(w, plan.basisDagen(w)), null);
+  const n = { ...w, dagen: 'wo4 vr2' }, rij = plan.dayPlan(n, {}, []);
+  assert.match(rij.find((r) => r.d === 'Vr').t, /tempo/); assert.match(rij.find((r) => r.d === 'Wo').t, /^Rustig/);
+  assert.match(rij.find((r) => r.d === 'Do').t, /^Sportschool/); assert.equal(rij.at(-1).d, 'Za/zo');
+});
+test('de gelopen training hoort bij de zelf gekozen dag', async () => {
+  const { planFor } = await m('vergelijk'), { events } = await m('workouts');
+  const di = loop('2026-12-29', 15), test10 = loop('2026-12-31', 14);
+  begin(di, test10);
+  store.put({ ...week('2026-12-28'), woT: 'Test: 10 km voluit (2 km in- en uitlopen)', wo: 14, dagen: 'wo3' });
+  assert.equal(planFor(test10).slot, 'wo'); assert.equal(planFor(di), null);
+  assert.equal(runType('2026-12-31', 14), 'Interval'); assert.equal(runType('2026-12-30', 8), 'Rustige duurloop');
+  // De rustige loop van vrijdag blijft op het horloge staan.
+  assert.ok(events('2026-12-31').some((e) => e.date === '2027-01-01'));
+  assert.equal(aan.testGemist(week('2026-12-28'), store.all('act'), '2027-01-02'), null);
+});
+test('gemiste test: vandaag kan, en je kiest zelf een andere dag', () => {
+  begin(inDelen(), netjes('2026-12-07'), netjes('2026-12-14'), netjes('2026-12-21'), loop('2026-12-29', 15));
+  let p = aan.proposal('2026-12-31');
+  assert.equal(p.key, 'test-2026-11-30'); assert.equal(p.dag, '2026-12-31');
+  assert.deepEqual(p.dagen, ['2026-12-31', '2027-01-01', '2027-01-02']);
+  assert.equal(p.changes[0].after.dagen, 'wo3');
+  aan.kiesDag('2027-01-01'); p = aan.proposal('2026-12-31');
+  assert.equal(p.changes[0].after.dagen, 'wo4 vr3'); // de rustige loop schuift naar vandaag
+  aan.kiesDag(null);
+  assert.equal(aan.proposal('2026-12-28').dag, '2026-12-30'); // gewoon: woensdag
 });

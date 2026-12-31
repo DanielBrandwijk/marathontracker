@@ -24,7 +24,11 @@ export function planFor(a, all = store.all('act')) {
   const ranWed = list.some((x) => daysBetween(w.start, x.date) === 2);
   const hard = /interval|tempo/i.test(a.type || '');
   let slot = null;
-  if (off === 2) slot = 'wo';
+  if (plan.eigenDagen(w)) {
+    // Zelf gekozen dagen: de loop hoort bij de training van die dag. Een loop in het weekend mag ook de lange loop zijn.
+    const lang = plan.dagen(w).lang, d = plan.runSlots(w).find((x) => x.off === off && x.km);
+    slot = d ? d.slot : off >= 5 && !list.some((x) => daysBetween(w.start, x.date) === lang) ? 'lang' : null;
+  } else if (off === 2) slot = 'wo';
   else if (off >= 5) slot = 'lang';
   else if (off === 1 && !ranWed) slot = 'wo';
   else if (off === 3) slot = hard && !ranWed ? 'wo' : 'vr';

@@ -108,7 +108,7 @@ Tik bij *Trainingen* op **Toevoegen**. Kies het soort en vul de datum, afstand, 
 - **De app doet soms een voorstel**: na ziekte, een gemiste week, een gemiste lange loop, veel te veel kilometers of een test die niet lukte. Er verandert pas iets als jij ja zegt, en je kunt het terugdraaien.
 - **Ziek of een week gemist?** Zet de status op *Ziek* of *Gemist*. Die week telt dan niet mee.
 - **Sportschool** telt mee als het aantal dagen dat je in de sportschool was. Een loopbandtraining telt als hardlopen én als sportschooldag.
-- **Andere dag?** Je vaste loopdagen kies je bij *Meer → Instellingen*. Voor één week kies je ze bij *Week aanpassen*.
+- **Andere dag?** Je vaste loopdagen kies je bij *Meer → Instellingen*. Voor één week tik je op **Dagen omwisselen** (op Overzicht of bij de week in Schema). Kies je een dag waarop al een loop staat, dan ruilen ze. Je horloge volgt mee.
 - Heb je het schema één keer in Intervals.icu gezet, dan houdt de app die kalender daarna zelf bij.
 
 **Een training bekijken**

@@ -1,5 +1,5 @@
 // Inlezen van een CSV-export uit Garmin Connect (Nederlands of Engels).
-import { tempoOp } from './plan.js';
+import { tempoOp, zelfGekozen } from './plan.js';
 import { parseCSV, parseDur, weekday } from './util.js';
 
 export const TYPES = {
@@ -39,7 +39,7 @@ function isIndoor(garminType) { return /loopband|treadmill|binnen|indoor/i.test(
 
 export function runType(date, dist) {
   if (dist >= 18) return 'Lange duurloop';
-  if (weekday(date) === 3 && tempoOp(date) !== false) return 'Interval';
+  if (zelfGekozen(date) ? tempoOp(date) && dist >= 3 : weekday(date) === 3 && tempoOp(date) !== false) return 'Interval';
   return 'Rustige duurloop';
 }
 function gymType(t) {

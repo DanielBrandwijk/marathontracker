@@ -101,9 +101,9 @@ export function advice(todayPlan, today = todayISO()) {
   }
   // Lange duurloop morgen?
   const tomorrow = addDays(today, 1);
-  const dow = new Date(tomorrow + 'T12:00').getDay();
-  if (w0 && dow === (plan.langDag(w0) === 'za' ? 6 : 0) && w0.lang >= 20) notes.push(`Morgen ${fmtKm(w0.lang, 0)} km: eet vanavond extra koolhydraten en drink goed.`);
-  const tip = w0 && dow === (plan.langDag(w0) === 'za' ? 6 : 0) && w0.lang ? longRunTip(w0.lang, today) : '';
+  const langMorgen = !!w0 && !plan.raceIn(w0) && tomorrow === addDays(w0.start, plan.dagen(w0).lang);
+  if (w0 && langMorgen && w0.lang >= 20) notes.push(`Morgen ${fmtKm(w0.lang, 0)} km: eet vanavond extra koolhydraten en drink goed.`);
+  const tip = w0 && langMorgen && w0.lang ? longRunTip(w0.lang, today) : '';
   if (tip) notes.unshift(tip);
   return { ...main, notes: notes.slice(0, 2) };
 }

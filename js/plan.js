@@ -56,6 +56,33 @@ export const standaardDagen = () => ({ dov: S().dovDag === 'do' ? 'do' : 'vr', l
 export const dovDag = (w) => w.dovDag || standaardDagen().dov;
 export const langDag = (w) => w.langDag ?? standaardDagen().lang;
 
+// ---------- zelf dagen kiezen ----------
+// Zelf gekozen dagen staan als tekst in de week, bijvoorbeeld "wo3 vr4": alleen wat afwijkt van het vaste ritme. 0 = maandag.
+export const DAG = ['Ma', 'Di', 'Wo', 'Do', 'Vr', 'Za', 'Zo'];
+export const LOPEN = ['wo', 'vr', 'lang'];
+/** De gewone dag van elke training: ma en do zijn de sportschooldagen. */
+export const basisDagen = (w) => ({ ma: 0, wo: 2, do: 3, vr: dovDag(w) === 'do' ? 3 : 4, lang: langDag(w) === 'za' ? 5 : 6 });
+export function dagen(w) {
+  const d = basisDagen(w);
+  for (const [, k, n] of (w.dagen || '').matchAll(/(ma|do|wo|vr|lang)([0-6])/g)) if (k !== 'lang' || !raceIn(w)) d[k] = Number(n);
+  return d;
+}
+export const eigenDagen = (w) => !!w.dagen;
+/** Zet gekozen dagen om naar de tekst die in de week wordt bewaard. null = het vaste ritme. */
+export function dagenTekst(w, keus) {
+  const b = basisDagen(w);
+  return Object.keys(b).filter((k) => keus[k] != null && keus[k] !== b[k]).map((k) => k + keus[k]).join(' ') || null;
+}
+/** Verplaats een training. Staat er op die dag al een loop, dan ruilen ze van dag. Is de oude dag voorbij (voor "vanaf"), dan krijgt die loop de eerste vrije dag. */
+export function verplaats(d, k, naar, vanaf = 0) {
+  const n = { ...d, [k]: naar }, ander = LOPEN.includes(k) && LOPEN.find((x) => x !== k && d[x] === naar);
+  if (ander) {
+    n[ander] = d[k];
+    if (d[k] < vanaf) { const vrij = [0, 1, 2, 3, 4, 5, 6].find((x) => x >= vanaf && !LOPEN.some((l) => l !== ander && n[l] === x)); if (vrij != null) n[ander] = vrij; }
+  }
+  return n;
+}
+
 // ---------- marathontempo volgt je doeltijd ----------
 const MARA = 42.195;
 const GOAL = 4 * 3600;
@@ -189,11 +216,14 @@ function hrFor(t) {
 }
 
 // Op welke dag (0 = maandag) staan de drie lopen van deze week?
-export const runSlots = (w) => [
-  { slot: 'wo', off: 2, text: toon(w.woT), km: w.wo },
-  { slot: 'vr', off: dovDag(w) === 'do' ? 3 : 4, text: toon(w.vrT), km: w.dov },
-  { slot: 'lang', off: langDag(w) === 'za' ? 5 : 6, text: toon(w.langT), km: w.lang }
-];
+export const runSlots = (w) => {
+  const d = dagen(w);
+  return [
+    { slot: 'wo', off: d.wo, text: toon(w.woT), km: w.wo },
+    { slot: 'vr', off: d.vr, text: toon(w.vrT), km: w.dov },
+    { slot: 'lang', off: d.lang, text: toon(w.langT), km: w.lang }
+  ];
+};
 const VOLUIT = /voluit/i;
 /** De test in deze week: { slot, off, text, km, testKm }, of null. */
 export function testIn(w) {
@@ -212,12 +242,16 @@ export function volgendeTest(today) {
   return null;
 }
 
+export const isTempo = (t) => /drempel|interval|tempo|voluit|km op/i.test(t || '');
 /** Staat er op deze dag een training met tempo in het schema? null = die dag staat er geen loop. */
 export function tempoOp(date) {
   const w = store.get('week-' + mondayOf(date));
   const s = w && runSlots(w).find((x) => x.off === daysBetween(w.start, date) && x.km);
-  return s ? /drempel|interval|tempo|voluit|km op/i.test(s.text) : null;
+  return s ? isTempo(s.text) : null;
 }
+
+/** Hoort deze datum bij een week waarin je zelf dagen hebt gekozen? */
+export const zelfGekozen = (date) => eigenDagen(store.get('week-' + mondayOf(date)) || {});
 
 export function dayPlan(w0, s, weekActs = []) {
   const w = { ...w0, woT: toon(w0.woT), vrT: toon(w0.vrT), langT: toon(w0.langT), dovDag: dovDag(w0), langDag: langDag(w0) };
@@ -233,6 +267,7 @@ export function dayPlan(w0, s, weekActs = []) {
     { d: 'Do', done: done([4], 'gym'), t: noGym ? 'Geen kracht' : light ? 'Sportschool licht – full body' : 'Sportschool full body, accent op benen', hr: '' },
     { d: 'Vr', done: done([4, 5], 'run'), t: w.dov ? `${w.vrT || 'Rustig'} · ${fmtKm(w.dov)} km` : 'Rust', hr: w.dov ? hrFor(w.vrT || 'rustig') : '' }
   ];
+  if (eigenDagen(w0)) return eigenRijen(w0, rows, race, noGym, weekActs);
   // Sportschool op dinsdag in plaats van maandag: maandag en dinsdag omdraaien.
   if (!rows[0].done && done([2], 'gym')) {
     const ma = rows[0], di = rows[1];
@@ -255,5 +290,28 @@ export function dayPlan(w0, s, weekActs = []) {
   } else {
     rows.push({ d: w.langDag === 'za' ? 'Za' : w.langDag === 'zo' ? 'Zo' : 'Za/zo', lang: true, km: w.lang, done: done([0, 6], 'run'), t: `${w.langT || 'Lange duurloop'} · ${fmtKm(w.lang)} km`, hr: hrFor(w.langT || 'rustig') });
   }
+  return rows;
+}
+
+// Dagen van een week waarin je zelf dagen hebt gekozen: elke training staat precies op de gekozen dag.
+function eigenRijen(w, basis, race, noGym, weekActs) {
+  const d = dagen(w), slots = runSlots(w).filter((s) => s.km && !(race && s.slot === 'lang'));
+  const hr = { wo: 'drempel', vr: 'rustig', lang: 'rustig' };
+  const op = (off, cat) => weekActs.some((a) => a.date === addDays(w.start, off) && a.category === cat && (cat !== 'run' || a.distanceKm >= 3));
+  const vrijeKeus = !race && langDag(w) === '' && !/lang/.test(w.dagen) && ![d.ma, d.do, d.wo, d.vr].includes(5);
+  const rows = [];
+  DAG.forEach((naam, off) => {
+    if (race && addDays(w.start, off) === race.date) {
+      rows.push({ d: naam, race: true, done: weekActs.some((a) => a.date === race.date && a.distanceKm >= 40), t: `${race.name} – 42,2 km`, hr: race === MARATHON ? raceTekst() : 'Rustig starten · zie je wedstrijdplan' });
+      return;
+    }
+    const run = slots.find((s) => s.off === off), gyms = noGym ? [] : [[d.ma, basis[0].t], [d.do, basis[3].t]].filter((g) => g[0] === off).map((g) => g[1].split(' – niet hardlopen')[0]);
+    if (vrijeKeus && off === 5) return;
+    const samen = vrijeKeus && off === 6, tekst = gyms.map((g, i) => (run || i ? g.charAt(0).toLowerCase() + g.slice(1) : g));
+    const loop = run && `${run.text || (run.slot === 'lang' ? 'Lange duurloop' : 'Rustig')} · ${fmtKm(run.km)} km`;
+    rows.push({ d: samen ? 'Za/zo' : naam, run: !!run, gym: !!gyms.length, ...(run && run.slot === 'lang' ? { lang: true, km: run.km } : {}),
+      done: (!!run || !!gyms.length) && (!run || op(off, 'run') || (samen && op(5, 'run'))) && (!gyms.length || op(off, 'gym')),
+      t: [loop, ...tekst].filter(Boolean).join(' + ') || 'Rust', hr: run ? hrFor(run.text || hr[run.slot]) : '' });
+  });
   return rows;
 }

@@ -81,12 +81,13 @@ export function events(from = todayISO(), acts = store.all('act')) {
     const race = plan.raceIn(w);
     const runs = plan.actsInWeek(acts, w.start).filter((a) => a.category === 'run');
     const ranOn = (off, minKm) => runs.some((a) => a.date === addDays(w.start, off) && (a.distanceKm || 0) >= minKm);
+    const eigen = plan.eigenDagen(w);
     for (const { slot, off, text, km } of plan.runSlots(w)) {
       const date = addDays(w.start, off);
       if (date < from) continue;
       if (race && slot === 'lang') continue; // de wedstrijd zelf zet je er niet als training in
-      if (slot === 'vr' && off === 4 && ranOn(3, km * 0.6)) continue;
-      if (slot === 'lang' && off === 6 && ranOn(5, km * 0.6)) continue;
+      if (!eigen && slot === 'vr' && off === 4 && ranOn(3, km * 0.6)) continue;
+      if (!eigen && slot === 'lang' && off === 6 && ranOn(5, km * 0.6)) continue;
       const b = build(text, km);
       if (!b) continue;
       out.push({

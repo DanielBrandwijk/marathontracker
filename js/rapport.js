@@ -172,11 +172,11 @@ export function buildICS(owner) {
     const rows = plan.dayPlan(w, {}, []);
     const map = { Ma: 0, Di: 1, Wo: 2, Do: 3, Vr: 4, Za: 5, Zo: 6, 'Za/zo': 6 };
     for (const r of rows) {
-      if (r.d === 'Di') continue;
+      if (plan.eigenDagen(w) ? !r.run && !r.gym && !r.race : r.d === 'Di') continue;
       const date = addDays(w.start, map[r.d] ?? 0);
       if (date < today) continue;
       if (r.d === 'Vr' && r.t === 'Rust') continue;
-      const gym = r.d === 'Ma' || (r.d === 'Do' && !r.run);
+      const gym = plan.eigenDagen(w) ? !r.run && !r.race : r.d === 'Ma' || (r.d === 'Do' && !r.run);
       const summary = r.race || /^rust\b/i.test(r.t) ? r.t : gym ? r.t.split(' – ')[0] : `Lopen: ${r.t}`;
       const desc = [r.hr, w.focus, r.d === 'Za/zo' ? 'Zaterdag of zondag.' : ''].filter(Boolean).join('\n');
       add(date, r.d.replace('/', ''), summary, desc);

@@ -11,6 +11,7 @@ import * as voeding from './voeding.js';
 import * as routekaart from './routes.js';
 import * as loopanalyse from './loopanalyse.js';
 import * as schoenen from './schoenen.js';
+import { vraagHtml } from './test.js';
 
 const cache = new Map();
 const zones = (g = easyHr()) => [
@@ -120,6 +121,7 @@ export function shellHtml(a) {
       ${a.avgHr ? `<div class="tile"><div class="v">${Math.round(a.avgHr)}</div><div class="l">Gem. hartslag</div></div>` : ''}
     </div>
     ${a.note ? `<p class="hint">${esc(a.note)}</p>` : ''}
+    ${vraagHtml(a)}
     ${dagHtml(a.date)}
     ${schoenen.kiesHtml(a)}
     <div id="detailOpval"></div>

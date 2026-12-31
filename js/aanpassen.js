@@ -3,6 +3,7 @@ import * as store from './store.js';
 import * as plan from './plan.js';
 import { checks, warning } from './check.js';
 import { planFor, delen } from './vergelijk.js';
+import { metTypes } from './garmin.js';
 import { todayISO, addDays, mondayOf, daysBetween, fmtDate, fmtKm, esc } from './util.js';
 
 const RUST = 'Rustig ≤145 bpm';
@@ -78,7 +79,7 @@ export function testGemist(w, acts, today = todayISO()) {
   const t = plan.testIn(w), date = t && addDays(w.start, t.off);
   if (!t || date >= today) return null;
   const min = t.testKm * 0.97;
-  const lukte = acts.some((a) => a.category === 'run' && a.date >= w.start && ((a.test && a.test.km >= min)
+  const lukte = acts.some((a) => a.category === 'run' && a.date >= w.start && ((a.testKm >= min) || (a.test && a.test.km >= min)
     || (a.date <= plan.weekEnd(w) && a.test === undefined && a.distanceKm >= min && (a.type === 'Wedstrijd' || (planFor(a, acts) || {}).slot === t.slot))));
   return lukte ? null : { ...t, date, naam: t.testKm > 21 ? 'de halve marathon' : `${t.testKm} km` };
 }
@@ -235,7 +236,7 @@ export function decide(yes) {
   if (!p) return false;
   const recs = [{ id: 'adjust-' + p.key, kind: 'adjust', date: todayISO(), yes, title: p.title, changes: yes ? p.changes : [] }];
   if (yes) for (const c of p.changes) { const w = store.get(c.id); if (w) recs.push({ ...w, ...c.after }); }
-  store.putMany(recs);
+  metTypes(() => store.putMany(recs));
   shown = null;
   return true;
 }
@@ -255,6 +256,6 @@ export function undo() {
     const back = Object.fromEntries(Object.keys(c.after).filter((k) => (w[k] ?? null) === (c.after[k] ?? null)).map((k) => [k, c.before[k]]));
     recs.push({ ...w, ...back });
   }
-  store.putMany(recs);
+  metTypes(() => store.putMany(recs));
   return true;
 }

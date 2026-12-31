@@ -20,7 +20,7 @@ import * as wedstrijd from './wedstrijd.js';
 import * as doel from './doel.js';
 import * as migraine from './migraine.js';
 import * as loopanalyse from './loopanalyse.js';
-import { zoekTests } from './test.js';
+import { zoekTests, zetTest } from './test.js';
 import { maak as maakSamenvatting, lokaleOuder } from './samenvatting.js';
 import * as kracht from './kracht.js';
 import { dagVan } from './krachttraining.js';
@@ -29,7 +29,7 @@ import * as uitleg from './uitleg.js';
 import * as groot from './groot.js';
 import { delen } from './vergelijk.js';
 import * as backup from './loopbackup.js';
-import { parseGarmin, buildImport, TYPES } from './garmin.js';
+import { parseGarmin, buildImport, TYPES, metTypes } from './garmin.js';
 import {
   todayISO, addDays, fromISO, daysBetween, mondayOf, fmtDate, fmtDateLong, fmtNL, fmtDur, fmtPace, fmtKm,
   esc, uid, downloadFile, toCSV, parseNum, MAANDEN, vouw, openVakken
@@ -299,7 +299,7 @@ function actList(list) {
     const num = a.distanceKm
       ? `<strong>${fmtKm(a.distanceKm, 2)} km</strong><small>${fmtDur(a.durationSec)}${pace ? ' · ' + pace : ''}</small>`
       : `<strong>${a.durationSec ? Math.round(a.durationSec / 60) + ' min' : '–'}</strong><small>${a.avgHr ? 'hartslag ' + Math.round(a.avgHr) : ''}</small>`;
-    const sub = [fmtDate(a.date) + (a.time ? ' ' + a.time : ''), a.indoor ? 'loopband' : '', deel(a), schoenen.naamVan(a, paren), a.category === 'run' && a.avgHr && check.hrOk(a) == null ? '♥ ' + Math.round(a.avgHr) : '']
+    const sub = [fmtDate(a.date) + (a.time ? ' ' + a.time : ''), a.testKm ? 'test ' + (a.testKm > 21 ? 'halve marathon' : a.testKm + ' km') : '', a.indoor ? 'loopband' : '', deel(a), schoenen.naamVan(a, paren), a.category === 'run' && a.avgHr && check.hrOk(a) == null ? '♥ ' + Math.round(a.avgHr) : '']
       .filter(Boolean).join(' · ');
     return `<li><button class="act" data-act="edit-act" data-id="${esc(a.id)}">
       <span class="act-ico cat-${a.category}" aria-hidden="true">${ICON[a.category] || ICON.other}</span>
@@ -548,7 +548,7 @@ function openWeekForm(id) {
     f.addEventListener('submit', (e) => {
       e.preventDefault();
       const v = (k) => Math.max(0, parseNum(E[k].value) || 0), T = (k) => plan.bewaarTekst(E[k].value.trim());
-      store.put({ ...w, status: E.status.value, ma: 0, woT: T('woT'), vrT: T('vrT'), langT: T('langT'), wo: v('wo'), dov: v('dov'), lang: v('lang'), gym: Math.round(v('gym')), focus: E.focus.value.trim() });
+      metTypes(() => store.put({ ...w, status: E.status.value, ma: 0, woT: T('woT'), vrT: T('vrT'), langT: T('langT'), wo: v('wo'), dov: v('dov'), lang: v('lang'), gym: Math.round(v('gym')), focus: E.focus.value.trim() }));
       closeSheet(); toast('Week opgeslagen'); route();
     });
   });
@@ -581,12 +581,17 @@ function openDagen(id) {
     $('#dagVast', sh).addEventListener('click', () => { d = plan.basisDagen(w); toon(); });
     f.addEventListener('submit', (e) => {
       e.preventDefault();
-      store.put({ ...store.get(id), dagen: plan.dagenTekst(w, d) });
+      metTypes(() => store.put({ ...store.get(id), dagen: plan.dagenTekst(w, d) }));
       closeSheet(); toast('Dagen opgeslagen'); route();
     });
   });
 }
-view.addEventListener('change', (e) => { if (e.target.name === 'testdag') { aanpassen.kiesDag(e.target.value); route(); } });
+view.addEventListener('change', (e) => { if (e.target.name === 'testdag') { aanpassen.kiesDag(e.target.value); route(); }
+  if (e.target.name === 'wastest') {
+    zetTest(e.target.dataset.id, Number(e.target.value)); toast('Opgeslagen'); route();
+    zoekTests().then((n) => { if (n) safeRerender(); }).catch(() => {});
+  }
+});
 
 // ---------- Voortgang ----------
 // Grafieken beginnen eind augustus; weken vóór het schema hebben geen planning.

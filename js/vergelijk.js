@@ -18,6 +18,8 @@ export function planFor(a, all = store.all('act')) {
   if (!w) return null;
   const race = plan.raceIn(w);
   if (race && race.date === a.date) return null;
+  // Zelf aangegeven dat het een test was: dan telt dat, wat er ook in het schema stond.
+  if (a.testKm) return { slot: 'test', off: daysBetween(w.start, a.date), text: `Test: ${a.testKm > 21 ? 'halve marathon' : a.testKm + ' km'} voluit`, km: a.testKm, w, segs: [{ z: 'MAX', km: a.testKm }] };
   const list = plan.actsInWeek(all, w.start).filter((x) => x.category === 'run');
   if (list.some((x) => x.id !== a.id && x.date === a.date && (x.distanceKm || 0) > a.distanceKm)) return null;
   const off = daysBetween(w.start, a.date);

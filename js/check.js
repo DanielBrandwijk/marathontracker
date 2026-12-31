@@ -10,7 +10,7 @@ export function init(ctx) { ui = ctx; }
 // ---------- hartslag ----------
 /** Zoveel slagen boven je grens telt nog als rustig: een horloge meet niet op de slag nauwkeurig. */
 export const MARGE_HR = 3;
-export const isEasyRun = (a) => a.category === 'run' && /rustig|lange|herstel/i.test(a.type || '') && !plan.zwaarGepland(a);
+export const isEasyRun = (a) => a.category === 'run' && !a.testKm && /rustig|lange|herstel/i.test(a.type || '') && !plan.zwaarGepland(a);
 /** 'ok' = onder je grens, 'net' = 0 tot 2 slagen erboven, 'hoog' = te hard, null = niet van toepassing of geen hartslag. */
 export function hrStand(a) {
   if (!isEasyRun(a) || !a.avgHr) return null;

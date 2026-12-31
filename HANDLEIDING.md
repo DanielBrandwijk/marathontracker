@@ -136,6 +136,7 @@ Je vindt het onder *Voortgang*, en op een breed scherm ook op *Overzicht*. Je zi
 
 **Hoe de voorspelling werkt**
 - Elke loop van 10 km of langer wordt omgerekend naar 42,2 km met de formule van Riegel. De app laat je beste tijd zien en de beste van de laatste 6 weken.
+- Was een loop een test? Tik op die loop en kies bij **Was dit een test?** de afstand. Je hoeft het schema daarvoor niet aan te passen.
 - Bij een test telt alleen het snelle stuk, zonder in- en uitlopen.
 - Alleen een **test of wedstrijd** geeft een eerlijk beeld. Komt de tijd uit een gewone training, dan staat dat erbij. De echte tijd is dan waarschijnlijk sneller.
 

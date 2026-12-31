@@ -11,7 +11,7 @@ export const riegel = (sec, km) => sec * Math.pow(MARA / km, 1.06);
 export const deel = (a) => (a.test && a.test.km >= 9.9 ? a.test : { km: a.distanceKm, sec: a.durationSec });
 
 /** Voluit gelopen, dus een test of wedstrijd? Een trainingsloop geeft een te langzame prognose. */
-const voluit = (a) => !!(a.test || a.type === 'Wedstrijd');
+const voluit = (a) => !!(a.test || a.testKm || a.type === 'Wedstrijd');
 /** Uitleg bij een prognose die uit een trainingsloop komt. */
 export function trainingsZin(today = todayISO()) {
   const t = volgendeTest(today);

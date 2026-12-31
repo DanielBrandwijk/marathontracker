@@ -8,7 +8,7 @@ globalThis.document = { querySelector: () => null, addEventListener() {}, getEle
 globalThis.location = { hash: '', href: 'http://x/', search: '' };
 const m = (p) => import(`../js/${p}.js`);
 const store = await m('store'), plan = await m('plan'), check = await m('check'), aan = await m('aanpassen'), coach = await m('coach');
-const { prognose, trainingsZin } = await m('prognose'), { delen, compare } = await m('vergelijk'), { runType } = await m('garmin'), { oordeel } = await m('terugblik');
+const { prognose, trainingsZin } = await m('prognose'), { delen, compare } = await m('vergelijk'), { runType, metTypes } = await m('garmin'), { oordeel } = await m('terugblik');
 const { addDays } = await m('util'), backup = await m('loopbackup'), schoenen = await m('schoenen');
 
 let nr = 0;
@@ -231,4 +231,25 @@ test('gemiste test: vandaag kan, en je kiest zelf een andere dag', () => {
   assert.equal(p.changes[0].after.dagen, 'wo4 vr3'); // de rustige loop schuift naar vandaag
   aan.kiesDag(null);
   assert.equal(aan.proposal('2026-12-28').dag, '2026-12-30'); // gewoon: woensdag
+});
+
+test('type van een loop verandert mee als je dagen omwisselt, een eigen keuze blijft', () => {
+  const zelf = loop('2026-12-29', 12, { source: 'garmin', type: 'Herstelloop' }), do12 = loop('2026-12-31', 12, { source: 'garmin' });
+  begin(do12, zelf);
+  const zet = (dagen) => metTypes(() => store.put({ ...week('2026-12-28'), dagen }));
+  zet('wo3'); assert.equal(store.get(do12.id).type, 'Interval'); assert.equal(store.get(zelf.id).type, 'Herstelloop');
+  zet(null); assert.equal(store.get(do12.id).type, 'Rustige duurloop');
+});
+test('zelf aangeven dat een loop een test was, zonder het schema te wijzigen', async () => {
+  const { zetTest, welkeTest, isTest } = await m('test'), { planFor } = await m('vergelijk');
+  const a = loop('2026-12-31', 12.03, { durationSec: 3740, avgHr: 152, source: 'garmin' });
+  begin(inDelen(), netjes('2026-12-07'), netjes('2026-12-14'), netjes('2026-12-21'), a);
+  assert.equal(welkeTest(a), 0);
+  zetTest(a.id, 10);
+  const t = store.get(a.id);
+  assert.equal(t.type, 'Tempoloop'); assert.equal(check.hrStand(t), null); assert.equal(planFor(t).segs[0].km, 10); assert.ok(isTest(t));
+  assert.equal(aan.testGemist(week('2026-11-30'), store.all('act'), '2027-01-01'), null); // de gemiste test is ingehaald
+  assert.ok(prognose(store.all('act'), '2026-12-31').list.at(-1).voluit);
+  zetTest(a.id, 0);
+  assert.equal(store.get(a.id).type, 'Rustige duurloop'); assert.equal(isTest(store.get(a.id)), false);
 });

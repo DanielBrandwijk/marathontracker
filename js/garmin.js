@@ -1,4 +1,5 @@
 // Inlezen van een CSV-export uit Garmin Connect (Nederlands of Engels).
+import * as store from './store.js';
 import { tempoOp, zelfGekozen } from './plan.js';
 import { parseCSV, parseDur, weekday } from './util.js';
 
@@ -41,6 +42,14 @@ export function runType(date, dist) {
   if (dist >= 18) return 'Lange duurloop';
   if (zelfGekozen(date) ? tempoOp(date) && dist >= 3 : weekday(date) === 3 && tempoOp(date) !== false) return 'Interval';
   return 'Rustige duurloop';
+}
+/** Voer een wijziging in het schema uit. Lopen die hun type vanzelf kregen, krijgen daarna het type dat bij het nieuwe schema past. Een zelf gekozen type blijft staan. */
+export function metTypes(doe) {
+  const type = (a) => runType(a.date, a.distanceKm || 0);
+  const auto = store.all('act').filter((a) => a.category === 'run' && a.source === 'garmin' && !a.testKm && a.type === type(a));
+  const uit = doe(), om = auto.filter((a) => type(a) !== a.type).map((a) => ({ ...store.get(a.id), type: type(a) }));
+  if (om.length) store.putMany(om);
+  return uit;
 }
 function gymType(t) {
   const s = t.toLowerCase();

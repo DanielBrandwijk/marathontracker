@@ -1,0 +1,1 @@
+Gegevens: © OpenStreetMap-bijdragers, ODbL (openstreetmap.org/copyright). Zie gereedschap/wegen.py op main.
